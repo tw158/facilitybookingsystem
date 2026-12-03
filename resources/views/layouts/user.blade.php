@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en" class="layout-menu-fixed layout-compact" data-bs-theme="light">
+<head>
+    @include('layouts.sneat-head')
+</head>
+<body>
+    <div class="layout-wrapper layout-content-navbar">
+        <div class="layout-container">
+            <aside id="layout-menu" class="layout-menu menu-vertical menu bg-menu-theme" aria-label="Account navigation">
+                <div class="app-brand py-4 px-3 gap-2">
+                    <a href="{{ route('dashboard') }}" class="app-brand-link gap-2">
+                        <span class="badge bg-label-primary p-2"><i class="bx bx-calendar fs-5" aria-hidden="true"></i></span>
+                        <span class="app-brand-text fw-bold">Facilities Booking</span>
+                    </a>
+                    <button type="button" class="btn btn-icon btn-text-secondary ms-auto d-xl-none" data-menu-close aria-label="Close navigation">
+                        <i class="bx bx-x fs-4" aria-hidden="true"></i>
+                    </button>
+                </div>
+                <ul class="menu-inner py-2">
+                    @include('layouts.sneat-nav-link', ['routeName' => 'dashboard', 'icon' => 'home', 'label' => 'Dashboard'])
+                    @can('manage-profile')
+                        @include('layouts.sneat-nav-link', ['routeName' => 'profile.show', 'icon' => 'user', 'label' => 'My profile'])
+                    @endcan
+                    @can('view-own-bookings')
+                        @include('layouts.sneat-nav-link', ['routeName' => 'bookings.mine', 'icon' => 'calendar', 'label' => 'My bookings'])
+                    @endcan
+                    @can('manage-users')
+                        @include('layouts.sneat-nav-link', ['routeName' => 'admin.users.index', 'activeRoutes' => 'admin.users.*', 'icon' => 'group', 'label' => 'Manage users'])
+                    @endcan
+                </ul>
+            </aside>
+
+            <div class="layout-page">
+                <header class="layout-navbar navbar navbar-expand-xl navbar-detached bg-navbar-theme container-xxl" aria-label="Account header">
+                    <button type="button" class="btn btn-icon btn-text-secondary d-xl-none flex-shrink-0" data-menu-open aria-label="Open navigation" aria-controls="layout-menu" aria-expanded="false">
+                        <i class="bx bx-menu fs-4" aria-hidden="true"></i>
+                    </button>
+                    <div class="dropdown ms-auto mw-100">
+                        <button type="button" class="btn btn-text-secondary dropdown-toggle d-flex align-items-center gap-2 mw-100" data-bs-toggle="dropdown" aria-expanded="false">
+                            <i class="bx bx-user fs-5 flex-shrink-0" aria-hidden="true"></i>
+                            <span class="text-truncate">{{ auth()->user()->name }}</span>
+                            <span class="badge bg-label-primary d-none d-sm-inline">{{ ucfirst(auth()->user()->role) }}</span>
+                        </button>
+                        <div class="dropdown-menu dropdown-menu-end">
+                            <p class="dropdown-header">{{ ucfirst(auth()->user()->role) }}</p>
+                            <form method="POST" action="{{ route('logout') }}">
+                                @csrf
+                                <button type="submit" class="dropdown-item">
+                                    <i class="bx bx-log-out me-2" aria-hidden="true"></i>Sign out
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                </header>
+
+                <div class="content-wrapper">
+                    <main class="container-xxl flex-grow-1 container-p-y">
+                        @include('layouts.sneat-alerts')
+                        @yield('content')
+                    </main>
+                    <footer class="content-footer footer bg-footer-theme">
+                        <div class="container-xxl py-3">@include('layouts.sneat-credit')</div>
+                    </footer>
+                </div>
+            </div>
+        </div>
+        <div class="layout-overlay" data-menu-close aria-hidden="true"></div>
+    </div>
+    @include('layouts.sneat-scripts')
+</body>
+</html>
