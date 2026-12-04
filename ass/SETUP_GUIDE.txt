@@ -1,0 +1,119 @@
+FACILITIES BOOKING SYSTEM - TEAM SETUP GUIDE
+==============================================
+
+This guide explains how to run the project on another team member's computer.
+
+PREREQUISITES
+-------------
+Install the following before starting:
+1. XAMPP (Apache and MySQL)
+2. PHP 8.2 or newer
+3. Composer
+4. Node.js and npm (only required if the website styling is missing)
+
+STEP 1: EXTRACT THE PROJECT
+---------------------------
+Extract the shared project ZIP into:
+
+    C:\xampp\htdocs\facilitybookingsystem
+
+Check that these items are directly inside this folder:
+
+    artisan
+    app
+    database
+    routes
+    composer.json
+
+Do not leave an extra nested project folder between htdocs and artisan.
+
+STEP 2: START XAMPP
+-------------------
+Open the XAMPP Control Panel and start:
+
+    Apache
+    MySQL
+
+STEP 3: CREATE THE DATABASE
+---------------------------
+1. Open http://localhost/phpmyadmin in a browser.
+2. Select New.
+3. Create a database named:
+
+    facility_booking_system
+
+STEP 4: INSTALL PROJECT DEPENDENCIES
+------------------------------------
+Open PowerShell in the project folder and run:
+
+    cd C:\xampp\htdocs\facilitybookingsystem
+    composer install
+    Copy-Item .env.example .env
+    php artisan key:generate
+
+STEP 5: CONFIGURE THE DATABASE
+------------------------------
+Open the .env file inside the project folder. Set these values:
+
+    APP_URL=http://localhost/facilitybookingsystem/public
+
+    DB_CONNECTION=mysql
+    DB_HOST=127.0.0.1
+    DB_PORT=3306
+    DB_DATABASE=facility_booking_system
+    DB_USERNAME=root
+    DB_PASSWORD=
+
+For a standard XAMPP installation, DB_PASSWORD is blank.
+Do not type DB_PASSWORD into PowerShell. It belongs only in the .env file.
+
+STEP 6: CREATE TABLES AND SAMPLE DATA
+-------------------------------------
+In PowerShell, run:
+
+    php artisan migrate:fresh --seed
+
+This creates all database tables, sample facilities, and the administrator account.
+
+STEP 7: OPEN THE SYSTEM
+-----------------------
+Open this address in a browser:
+
+    http://localhost/facilitybookingsystem/public
+
+Administrator account:
+
+    Email: admin@tarumt.edu.my
+    Password: Password123!
+
+The administrator can add facilities, approve or reject bookings, and manage users.
+Students can register their own accounts and submit booking requests.
+
+OPTIONAL: FIX MISSING STYLING
+-----------------------------
+If the page has missing CSS or JavaScript, run:
+
+    npm install
+    npm run build
+
+COMMON ERRORS
+-------------
+1. "composer is not recognized"
+   Install Composer, then close and reopen PowerShell.
+
+2. Database connection error
+   Check that MySQL is running in XAMPP and review the DB_ settings in .env.
+
+3. "Unknown database"
+   Create facility_booking_system in phpMyAdmin first.
+
+4. "DB_PASSWORD=php is not recognized"
+   Run this command instead:
+
+       php artisan migrate:fresh --seed
+
+5. Page not found
+   Confirm the project is in C:\xampp\htdocs\facilitybookingsystem and open:
+
+       http://localhost/facilitybookingsystem/public
+
