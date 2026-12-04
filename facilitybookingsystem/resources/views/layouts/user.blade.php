@@ -22,6 +22,7 @@
                         @include('layouts.sneat-nav-link', ['routeName' => 'profile.show', 'icon' => 'user', 'label' => 'My profile'])
                     @endcan
                     @can('view-own-bookings')
+                        @include('layouts.sneat-nav-link', ['routeName' => 'facilities.index', 'activeRoutes' => 'facilities.*', 'icon' => 'building', 'label' => 'Browse facilities'])
                         @include('layouts.sneat-nav-link', ['routeName' => 'bookings.mine', 'icon' => 'calendar', 'label' => 'My bookings'])
                     @endcan
                     @can('manage-users')
@@ -73,5 +74,6 @@
         <div class="layout-overlay" data-menu-close aria-hidden="true"></div>
     </div>
     @include('layouts.sneat-scripts')
+    @if(old('modal'))<meta name="reopen-modal" content="{{ old('modal') }}">@endif
 </body>
 </html>

@@ -142,7 +142,7 @@ class UserManagementTest extends TestCase
             $this->actingAs($member)->get('/profile')->assertOk();
             $this->get('/admin/users')->assertForbidden();
             $this->patch('/admin/users/'.$target->id, ['role' => 'lecturer', 'status' => 'inactive'])->assertForbidden();
-            $this->get('/my-bookings')->assertOk()->assertSee('Booking service pending');
+            $this->get('/my-bookings')->assertOk()->assertSee('Reserve a facility');
         }
         $this->assertSame('student', $target->fresh()->role);
     }
@@ -204,7 +204,7 @@ class UserManagementTest extends TestCase
     {
         Http::fake();
         config(['user_management.booking_endpoint' => null, 'user_management.booking_token' => null]);
-        $this->actingAs(User::factory()->create())->get('/my-bookings')->assertOk()->assertSee('Booking service pending');
+        $this->assertSame('pending', app(\App\Services\BookingApiClient::class)->forUser(User::factory()->create())['state']);
         Http::assertNothingSent();
     }
 
@@ -222,7 +222,9 @@ class UserManagementTest extends TestCase
                 'data' => [['bookingId' => 10, 'userId' => $user->id, 'facilityName' => 'Example Court', 'startTime' => '2026-12-02 09:00:00', 'endTime' => '2026-12-02 10:00:00', 'bookingStatus' => 'Approved']],
             ]);
         });
-        $this->actingAs($user)->get('/my-bookings')->assertOk()->assertSee('Example Court');
+        $result = app(\App\Services\BookingApiClient::class)->forUser($user);
+        $this->assertSame('success', $result['state']);
+        $this->assertSame('Example Court', $result['records'][0]['facilityName']);
         Http::assertSentCount(1);
     }
 
@@ -230,7 +232,7 @@ class UserManagementTest extends TestCase
     {
         config(['user_management.booking_endpoint' => 'https://booking.example.test/api/bookings', 'user_management.booking_token' => 'fixture-booking-token']);
         Http::fake(['https://booking.example.test/*' => Http::response([], 503)]);
-        $this->actingAs(User::factory()->create())->get('/my-bookings')->assertOk()->assertSee('Booking service unavailable');
+        $this->assertSame('unavailable', app(\App\Services\BookingApiClient::class)->forUser(User::factory()->create())['state']);
     }
 
     public function test_booking_client_does_not_display_records_for_a_different_user(): void
@@ -245,6 +247,8 @@ class UserManagementTest extends TestCase
                 'data' => [['bookingId' => 10, 'userId' => $other->id, 'facilityName' => 'Other Account Court', 'startTime' => '2026-12-02 09:00:00', 'endTime' => '2026-12-02 10:00:00', 'bookingStatus' => 'Approved']],
             ]);
         });
-        $this->actingAs($user)->get('/my-bookings')->assertOk()->assertSee('Booking service unavailable')->assertDontSee('Other Account Court');
+        $result = app(\App\Services\BookingApiClient::class)->forUser($user);
+        $this->assertSame('unavailable', $result['state']);
+        $this->assertSame([], $result['records']);
     }
 }

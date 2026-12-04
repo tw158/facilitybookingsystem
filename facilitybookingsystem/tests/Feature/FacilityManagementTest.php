@@ -1,0 +1,225 @@
+<?php
+namespace Tests\Feature;
+use Tests\TestCase;
+use App\Models\{Facility,FacilityMaintenancePeriod,Booking,User};
+use App\Services\{FacilityAvailabilityService,FacilityBookingClient,BookingService};
+use App\Support\FacilityInput;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+
+class FacilityManagementTest extends TestCase {
+    use RefreshDatabase;
+    private function user(string $role='admin'): User { return User::factory()->create(['role'=>$role]); }
+    private function data(array $extra=[]): array {
+        return array_replace(['name'=>'Meeting Room Test','type'=>'Meeting room','capacity'=>20,'location'=>'Block C',
+            'description'=>'Projector and whiteboard','is_active'=>1],$extra);
+    }
+    private function facility(array $extra=[]): Facility { return Facility::create($this->data($extra)); }
+    private function times(): array { return [now()->addDays(2)->startOfHour(),now()->addDays(2)->startOfHour()->addHours(2)]; }
+    private function booking(Facility $f, array $extra=[]): Booking {
+        [$from,$to]=$this->times();
+        return Booking::create(array_replace(['user_id'=>$this->user('student')->id,'facility_id'=>$f->id,
+            'starts_at'=>$from,'ends_at'=>$to,'purpose'=>'Study group','status'=>'pending'],$extra));
+    }
+    private function headers(string $module='booking'): array {
+        config(['user_management.user_api_clients.'.$module=>hash('sha256','test-'.$module)]);
+        return ['Authorization'=>'Bearer test-'.$module];
+    }
+    private function query(array $values=[]): string { return http_build_query($values+['requestID'=>(string)Str::uuid()]); }
+    private function emptySchedule(): void {
+        Http::swap(new \Illuminate\Http\Client\Factory()); Http::fake(fn($r)=>Http::response(['status'=>'S','requestID'=>$r['requestID'],'data'=>[]]));
+    }
+    public function test_admin_creates_updates_description_and_validates(): void {
+        $this->actingAs($this->user())->post('/admin/facilities',$this->data())->assertSessionHasNoErrors();
+        $f=Facility::firstOrFail();
+        $this->patch('/admin/facilities/'.$f->id,$this->data(['description'=>'Changed description']))->assertSessionHasNoErrors();
+        $this->assertSame('Changed description',$f->fresh()->description);
+        $this->get('/admin/facilities/'.$f->id.'/edit')->assertOk()->assertSee('Changed description');
+        $this->post('/admin/facilities',$this->data(['capacity'=>0,'name'=>'','is_active'=>'wrong']))->assertSessionHasErrors(['name','capacity','is_active']);
+        $this->post('/admin/facilities',$this->data())->assertSessionHasErrors('name');
+    }
+    public function test_permissions_for_all_roles_and_guests(): void {
+        $f=$this->facility(); [$from,$to]=$this->times();
+        $this->get('/facilities')->assertRedirect('/login');
+        $this->post('/admin/facilities',$this->data())->assertRedirect('/login');
+        foreach(['student','lecturer'] as $role) {
+            $this->actingAs($this->user($role))->get('/facilities')->assertOk();
+            $this->get('/facilities/'.$f->id)->assertOk();
+            $this->post('/admin/facilities',$this->data())->assertForbidden();
+            $this->patch('/admin/facilities/'.$f->id,$this->data())->assertForbidden();
+            $this->delete('/admin/facilities/'.$f->id)->assertForbidden();
+            $this->get('/admin/facilities/'.$f->id.'/maintenance')->assertForbidden();
+            $this->post('/admin/facilities/'.$f->id.'/maintenance',['from'=>$from,'to'=>$to,'reason'=>'Repair'])->assertForbidden();
+        }
+    }
+    public function test_archive_blocks_future_reservations_and_preserves_history(): void {
+        $f=$this->facility(); $b=$this->booking($f);
+        $admin=$this->user();
+        $this->actingAs($admin)->delete('/admin/facilities/'.$f->id,['archive_reason'=>'No longer required','confirm_archive'=>1])->assertSessionHasErrors('facility');
+        $b->update(['status'=>'cancelled']);
+        $this->delete('/admin/facilities/'.$f->id,['archive_reason'=>'No longer required','confirm_archive'=>1])->assertSessionHasNoErrors();
+        $this->assertSoftDeleted('facilities',['id'=>$f->id]);
+        $this->assertSame('No longer required',$f->fresh()->archive_reason);
+        $this->assertSame($admin->id,$f->fresh()->archived_by);
+        $this->assertNotNull($f->fresh()->deleted_at);
+        $this->assertSame($f->name,$b->fresh()->facility->name);
+        $this->get('/facilities/'.$f->id)->assertNotFound();
+        $this->get('/admin/facilities?status=archived')->assertOk()->assertSee($f->name);
+        $this->get('/admin/facilities?status=archived')->assertOk()->assertSee('No longer required')
+            ->assertSee($admin->name)->assertSee('facility-audit-'.$f->id);
+        $this->assertDatabaseHas('bookings',['id'=>$b->id]);
+        [$from,$to]=$this->times();
+        $this->actingAs($this->user('student'))->post('/bookings',['facility_id'=>$f->id,'starts_at'=>$from,'ends_at'=>$to,'purpose'=>'Test'])->assertSessionHasErrors('facility_id');
+    }
+    public function test_archive_reason_and_confirmation_are_required_on_direct_requests(): void {
+        $f=$this->facility(); $url='/admin/facilities/'.$f->id;
+        $this->actingAs($this->user())->delete($url)->assertSessionHasErrors(['archive_reason','confirm_archive']);
+        $this->delete($url,['archive_reason'=>'   ','confirm_archive'=>1])->assertSessionHasErrors('archive_reason');
+        $this->delete($url,['archive_reason'=>'short','confirm_archive'=>1])->assertSessionHasErrors('archive_reason');
+        $this->delete($url,['archive_reason'=>str_repeat('x',501),'confirm_archive'=>1])->assertSessionHasErrors('archive_reason');
+        $this->assertNull($f->fresh()->deleted_at);
+    }
+    public function test_current_pending_and_approved_bookings_block_archive_without_changing_records(): void {
+        $admin=$this->user();
+        foreach(['pending','approved'] as $status) {
+            $f=$this->facility(['name'=>'Current '.$status.' facility']);
+            $b=$this->booking($f,['status'=>$status,'starts_at'=>now()->subMinutes(10),'ends_at'=>now()->addHour()]);
+            $this->actingAs($admin)->delete('/admin/facilities/'.$f->id,
+                ['archive_reason'=>'Close this active facility','confirm_archive'=>1])
+                ->assertSessionHasErrors('facility');
+            $this->assertNull($f->fresh()->deleted_at);
+            $this->assertSame($status,$b->fresh()->status);
+            $this->assertDatabaseHas('bookings',['id'=>$b->id,'facility_id'=>$f->id]);
+        }
+    }
+    public function test_repeated_creation_and_archive_requests_do_not_duplicate_records(): void {
+        $admin=$this->user();
+        $this->actingAs($admin)->post('/admin/facilities',$this->data())->assertSessionHasNoErrors();
+        $f=Facility::firstOrFail();
+        $this->post('/admin/facilities',$this->data())->assertSessionHasErrors('name');
+        $this->assertDatabaseCount('facilities',1);
+        $url='/admin/facilities/'.$f->id;
+        $payload=['archive_reason'=>'Duplicate request check','confirm_archive'=>1];
+        $this->delete($url,$payload)->assertSessionHasNoErrors();
+        $this->delete($url,$payload)->assertNotFound();
+        $this->assertSoftDeleted('facilities',['id'=>$f->id]);
+    }
+    public function test_approved_booking_blocks_archive_and_failed_modal_reopens_with_old_input(): void {
+        $f=$this->facility(); $this->booking($f,['status'=>'approved']);
+        $this->actingAs($this->user())->from('/admin/facilities')->delete('/admin/facilities/'.$f->id,
+            ['archive_reason'=>'Building renovation','confirm_archive'=>1,'modal'=>'facility-archive-'.$f->id])
+            ->assertRedirect('/admin/facilities')->assertSessionHasErrors('facility');
+        $this->get('/admin/facilities')->assertOk()->assertSee('name="reopen-modal" content="facility-archive-'.$f->id.'"',false)
+            ->assertSee('Building renovation')->assertSee('Cannot archive a facility');
+        $this->assertNull($f->fresh()->deleted_at);
+    }
+    public function test_maintenance_reason_and_facility_form_reject_invalid_direct_requests(): void {
+        $f=$this->facility(); [$from,$to]=$this->times();
+        $this->actingAs($this->user())->post('/admin/facilities/'.$f->id.'/maintenance',['from'=>$from,'to'=>$to,'reason'=>'  '])->assertSessionHasErrors('reason');
+        $this->post('/admin/facilities',$this->data(['type'=>'Made up','capacity'=>-1]))->assertSessionHasErrors(['type','capacity']);
+        $this->get('/admin/facilities')->assertOk()->assertSee('facility-add')->assertSee('facility-archive-'.$f->id);
+    }
+    public function test_catalogue_filters_pagination_details_and_inactive(): void {
+        $f=$this->facility();
+        $this->facility(['name'=>'Hidden Room','is_active'=>false]);
+        $this->facility(['name'=>'Wrong Room','type'=>'Sports facility','capacity'=>5,'location'=>'Block A']);
+        $this->actingAs($this->user('student'))->get('/facilities?search=Meeting&type=Meeting+room&location=Block+C&min_capacity=15')
+            ->assertOk()->assertSee($f->name)->assertDontSee('Wrong Room')->assertDontSee('Hidden Room');
+        $this->get('/facilities/'.$f->id)->assertOk()->assertSee($f->description)->assertSee('Continue to booking');
+        for($i=0;$i<14;$i++) $this->facility(['name'=>'Paged '.$i]);
+        $this->get('/facilities?search=Paged')->assertOk()->assertSee('search=Paged',false)->assertSee('page=2',false);
+        $this->get('/facilities?min_capacity=-1')->assertSessionHasErrors('min_capacity');
+    }
+    public function test_availability_consumes_schedule_and_fails_closed(): void {
+        $f=$this->facility(); [$from,$to]=$this->times();
+        $this->emptySchedule();
+        $this->assertTrue(app(FacilityAvailabilityService::class)->check($f,$from,$to)['available']);
+        Http::assertSent(fn($r)=>$r['facilityId']===$f->id && $r->hasHeader('Authorization'));
+        Http::swap(new \Illuminate\Http\Client\Factory()); Http::fake(fn($r)=>Http::response(['status'=>'S','requestID'=>$r['requestID'],'data'=>[
+            ['facilityId'=>$f->id,'startTime'=>$from->toIso8601String(),'endTime'=>$to->toIso8601String(),'bookingStatus'=>'pending']]]));
+        $this->assertFalse(app(FacilityAvailabilityService::class)->check($f,$from,$to)['available']);
+        Http::swap(new \Illuminate\Http\Client\Factory()); Http::fake(fn()=>Http::response([],503));
+        $result=app(FacilityAvailabilityService::class)->check($f,$from,$to);
+        $this->assertFalse($result['available']); $this->assertTrue($result['service_error']);
+        Http::swap(new \Illuminate\Http\Client\Factory()); Http::fake(fn()=>Http::response(['status'=>'S','requestID'=>'wrong','data'=>[]]));
+        $this->assertTrue(app(FacilityAvailabilityService::class)->check($f,$from,$to)['service_error']);
+    }
+    public function test_inactive_and_maintenance_availability_and_booking_recheck(): void {
+        $f=$this->facility(['is_active'=>false]); [$from,$to]=$this->times(); $this->emptySchedule();
+        $this->assertFalse(app(FacilityAvailabilityService::class)->check($f,$from,$to)['available']);
+        $f->update(['is_active'=>true]);
+        FacilityMaintenancePeriod::create(['facility_id'=>$f->id,'starts_at'=>$from,'ends_at'=>$to,'reason'=>'Repair']);
+        $this->assertFalse(app(FacilityAvailabilityService::class)->check($f,$from,$to)['available']);
+        $this->actingAs($this->user('student'))->post('/bookings',['facility_id'=>$f->id,'starts_at'=>$from,'ends_at'=>$to,'purpose'=>'Study'])
+            ->assertSessionHasErrors('facility_id');
+        Http::assertNothingSent();
+    }
+    public function test_overlap_and_consecutive_bookings(): void {
+        $f=$this->facility(); $b=$this->booking($f); [$from,$to]=$this->times();
+        $u=$this->user('student');
+        $this->actingAs($u)->post('/bookings',['facility_id'=>$f->id,'starts_at'=>$from,'ends_at'=>$to,'purpose'=>'Clash'])->assertSessionHasErrors('starts_at');
+        $this->post('/bookings',['facility_id'=>$f->id,'starts_at'=>$to,'ends_at'=>$to->copy()->addHour(),'purpose'=>'Adjacent'])->assertSessionHasNoErrors();
+        $this->assertDatabaseCount('bookings',2);
+    }
+    public function test_maintenance_crud_conflicts_and_ownership(): void {
+        $f=$this->facility(); $b=$this->booking($f); [$from,$to]=$this->times();
+        $url='/admin/facilities/'.$f->id.'/maintenance';
+        $this->actingAs($this->user())->post($url,['from'=>$from,'to'=>$to,'reason'=>'Conflict'])->assertSessionHasErrors('from');
+        $this->post($url,['from'=>$to,'to'=>$to->copy()->addHour(),'reason'=>'Repair'])->assertSessionHasNoErrors();
+        $m=FacilityMaintenancePeriod::firstOrFail();
+        $this->get($url)->assertOk()->assertSee('Repair');
+        $this->patch($url.'/'.$m->id,['from'=>$to,'to'=>$to->copy()->addHours(2),'reason'=>'Updated'])->assertSessionHasNoErrors();
+        $this->assertSame('Updated',$m->fresh()->reason);
+        $this->patch($url.'/'.$m->id,['from'=>$from,'to'=>$to,'reason'=>'Conflict'])->assertSessionHasErrors('from');
+        $this->post($url,['from'=>$to,'to'=>$from,'reason'=>'Invalid'])->assertSessionHasErrors('to');
+        $other=$this->facility(['name'=>'Other']);
+        $this->delete('/admin/facilities/'.$other->id.'/maintenance/'.$m->id)->assertNotFound();
+        $this->delete($url.'/'.$m->id)->assertSessionHasNoErrors();
+        $this->assertDatabaseCount('facility_maintenance_periods',0);
+        $this->assertSame('pending',$b->fresh()->status);
+    }
+    public function test_api_auth_information_validation_missing_and_archived(): void {
+        $f=$this->facility(); $query=$this->query();
+        $this->getJson('/api/facilities?'.$query)->assertUnauthorized();
+        $h=$this->headers();
+        $this->getJson('/api/facilities?'.$query,$h)->assertOk()->assertJsonPath('data.records.0.facilityId',$f->id);
+        $this->getJson('/api/facilities/'.$f->id.'?'.$query,$h)->assertOk()->assertJsonPath('data.description',$f->description);
+        $this->getJson('/api/facilities?requestID=bad',$h)->assertUnprocessable()->assertJsonPath('status','F');
+        $this->getJson('/api/facilities/999?'.$query,$h)->assertNotFound()->assertJsonPath('status','F');
+        $this->getJson('/api/facilities?'.$query,$this->headers('facility'))->assertForbidden();
+        $f->delete();
+        $this->getJson('/api/facilities/'.$f->id.'?'.$query,$h)->assertNotFound();
+    }
+    public function test_schedule_api_contract_and_boundaries(): void {
+        $f=$this->facility(); $b=$this->booking($f); [$from,$to]=$this->times();
+        $h=$this->headers('facility');
+        $url='/api/bookings/schedule?'.$this->query(['facilityId'=>$f->id,'from'=>$from->toIso8601String(),'to'=>$to->toIso8601String()]);
+        $this->getJson($url,$h)->assertOk()->assertJsonCount(1,'data')->assertJsonPath('data.0.facilityId',$f->id)
+            ->assertJsonMissingPath('data.0.userId')->assertJsonMissingPath('data.0.purpose');
+        $this->getJson('/api/bookings/schedule?'.$this->query(['facilityId'=>$f->id,'from'=>$to->toIso8601String(),'to'=>$to->copy()->addHour()->toIso8601String()]),$h)
+            ->assertOk()->assertJsonCount(0,'data');
+        $b->update(['status'=>'rejected']);
+        $this->getJson($url,$h)->assertOk()->assertJsonCount(0,'data');
+
+    }
+    public function test_availability_api_success_failure_and_dates(): void {
+        $f=$this->facility(); [$from,$to]=$this->times(); $h=$this->headers(); $this->emptySchedule();
+        $url='/api/facilities/'.$f->id.'/availability?'.$this->query(['from'=>$from->toIso8601String(),'to'=>$to->toIso8601String()]);
+        $this->getJson($url,$h)->assertOk()->assertJsonPath('data.available',true);
+        Http::swap(new \Illuminate\Http\Client\Factory()); Http::fake(fn()=>Http::response([],500));
+        $this->getJson($url,$h)->assertStatus(503)->assertJsonPath('data.available',false);
+        $this->getJson('/api/facilities/'.$f->id.'/availability?'.$this->query(['from'=>'bad','to'=>'bad']),$h)->assertUnprocessable();
+        $this->getJson('/api/facilities/'.$f->id.'/availability?'.$this->query(['from'=>$to,'to'=>$from]),$h)->assertUnprocessable();
+        $this->getJson('/api/facilities/'.$f->id.'/availability?'.$this->query(['from'=>'2000-01-01','to'=>'2000-01-02']),$h)->assertUnprocessable();
+    }
+    public function test_approval_notifications_and_cancel_regression(): void {
+        $f=$this->facility(); $b=$this->booking($f);
+        $this->actingAs($this->user())->patch('/admin/bookings/'.$b->id,['status'=>'approved'])->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('booking_notifications',['booking_id'=>$b->id]);
+        $this->actingAs(User::find($b->user_id))->patch('/bookings/'.$b->id.'/cancel')->assertSessionHasNoErrors();
+        $this->assertSame('cancelled',$b->fresh()->status);
+        $this->actingAs($this->user())->patch('/admin/bookings/'.$b->id,['status'=>'approved'])->assertSessionHasErrors('booking');
+    }
+}

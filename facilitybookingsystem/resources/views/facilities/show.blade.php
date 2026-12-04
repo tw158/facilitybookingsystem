@@ -1,0 +1,14 @@
+@extends('layouts.user')
+@section('title',$facility->name)
+@section('content')
+<a href="{{ route('facilities.index') }}" class="small">← Browse facilities</a>
+<div class="card card-body mt-3 mb-4"><div class="d-flex flex-wrap justify-content-between gap-3"><div><span class="section-label">Facility details</span><h1 class="h3 mb-2">{{ $facility->name }}</h1><div class="facility-meta"><span><i class="bx bx-category" aria-hidden="true"></i>{{ $facility->type }}</span><span><i class="bx bx-map" aria-hidden="true"></i>{{ $facility->location }}</span><span><i class="bx bx-group" aria-hidden="true"></i>{{ $facility->capacity }} people</span></div></div><span class="badge align-self-start {{ $facility->is_active ? 'bg-label-success' : 'bg-label-warning' }}">{{ $facility->is_active ? 'Active' : 'Inactive' }}</span></div>
+<hr><p class="mb-0" style="white-space:pre-wrap">{{ $facility->description ?: 'No description available.' }}</p></div>
+<div class="card card-body"><div class="d-flex gap-3 align-items-start mb-3"><span class="soft-icon"><i class="bx bx-calendar-check" aria-hidden="true"></i></span><div><h2 class="h5 mb-1">Check availability</h2><p class="text-muted mb-0">Times are shown in {{ config('app.timezone') }}. Checking does not reserve the facility.</p></div></div>
+<form method="GET" class="row g-3"><div class="col-md-5"><label for="from" class="form-label">Start <span aria-hidden="true">*</span></label><input id="from" name="from" type="datetime-local" required class="form-control" value="{{ request('from') }}"></div><div class="col-md-5"><label for="to" class="form-label">End <span aria-hidden="true">*</span></label><input id="to" name="to" type="datetime-local" required class="form-control" value="{{ request('to') }}"></div><div class="col-md-2 d-flex align-items-end"><button class="btn btn-primary w-100">Check</button></div></form>
+@if($availability)<div class="alert {{ $availability['available'] ? 'alert-success' : 'alert-warning' }} mt-3 mb-0" role="status"><strong>{{ $availability['available'] ? 'Available' : 'Unavailable' }}</strong>: {{ $availability['reason'] }}</div>
+@if(count($availability['schedule']))<h3 class="h6 mt-4">Overlapping reservations</h3><ul class="mb-0">@foreach($availability['schedule'] as $slot)<li>{{ \Carbon\Carbon::parse($slot['startTime'])->setTimezone(config('app.timezone'))->format('d M Y H:i') }} – {{ \Carbon\Carbon::parse($slot['endTime'])->setTimezone(config('app.timezone'))->format('d M Y H:i') }} ({{ $slot['bookingStatus'] }})</li>@endforeach</ul>@endif
+@endif
+@can('view-own-bookings') @if($facility->is_active && (!$availability || $availability['available']))<a class="btn btn-primary mt-4 align-self-start" href="{{ route('bookings.mine',['facility_id'=>$facility->id,'from'=>request('from'),'to'=>request('to')]) }}">Continue to booking</a>@endif @endcan
+</div>
+@endsection

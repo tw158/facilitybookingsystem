@@ -20,7 +20,7 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
-        foreach (['manage-profile', 'view-own-bookings', 'manage-users', 'manage-facilities', 'manage-bookings'] as $ability) {
+        foreach (['manage-profile', 'view-own-bookings', 'manage-users', 'manage-facilities', 'manage-bookings', 'browse-facilities'] as $ability) {
             Gate::define($ability, fn (User $user) => app(RoleAccess::class)->allows($user, $ability));
         }
 

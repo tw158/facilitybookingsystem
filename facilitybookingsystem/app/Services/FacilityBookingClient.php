@@ -1,0 +1,40 @@
+<?php
+namespace App\Services;
+use Carbon\CarbonInterface;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
+use RuntimeException;
+class FacilityBookingClient {
+    public static function localToken(string $module = 'facility'): string {
+        if (!in_array($module, ['facility','booking'], true)) throw new RuntimeException('Unknown local module.');
+        $key = config('app.key');
+        if (!$key) throw new RuntimeException('Application key is required for module authentication.');
+        return hash_hmac('sha256',$module.'-booking-schedule-v1',$key);
+    }
+    public function schedule(int $facilityId, CarbonInterface $from, CarbonInterface $to): array {
+        $id = (string) Str::uuid();
+        try {
+            $r = Http::acceptJson()->withToken(config('facility_management.booking_token') ?: self::localToken())
+                ->connectTimeout(2)->timeout(5)->withoutRedirecting()
+                ->get(config('facility_management.booking_schedule_url'),[
+                    'facilityId'=>$facilityId,'from'=>$from->toIso8601String(),'to'=>$to->toIso8601String(),'requestID'=>$id]);
+            $b = $r->json();
+            if (!$r->successful() || !is_array($b) || ($b['status'] ?? '') !== 'S'
+                || ($b['requestID'] ?? '') !== $id || !is_array($b['data'] ?? null) || !array_is_list($b['data']))
+                throw new RuntimeException('Invalid schedule response.');
+            foreach ($b['data'] as $record) {
+                if (!is_array($record) || ($record['facilityId'] ?? null) !== $facilityId
+                    || !in_array($record['bookingStatus'] ?? '',['pending','approved'],true)
+                    || !is_string($record['startTime'] ?? null) || !is_string($record['endTime'] ?? null))
+                    throw new RuntimeException('Invalid schedule record.');
+                $start = CarbonImmutable::parse($record['startTime']);
+                $end = CarbonImmutable::parse($record['endTime']);
+                if ($end <= $start || $start >= $to || $end <= $from) throw new RuntimeException('Invalid schedule interval.');
+            }
+            return $b['data'];
+        } catch (\Throwable $e) {
+            throw new RuntimeException('Reservation schedule is temporarily unavailable. Please try again.',0,$e);
+        }
+    }
+}
