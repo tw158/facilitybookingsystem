@@ -34,7 +34,7 @@ body { background: #f1f5f9; color: var(--ink); font-family: "Public Sans", syste
 .content-footer { color: var(--muted); }
 
 @media (min-width: 1200px) {
-    .layout-wrapper .layout-menu { width: 224px; }
+    .layout-wrapper .layout-menu { width: 224px; --bs-menu-width: 224px; }
     .layout-menu-fixed .layout-wrapper .layout-page { padding-inline-start: 224px; }
 }
 

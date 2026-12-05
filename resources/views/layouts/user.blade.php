@@ -18,6 +18,10 @@
                 </div>
                 <ul class="menu-inner py-2">
                     @include('layouts.sneat-nav-link', ['routeName' => 'dashboard', 'icon' => 'home', 'label' => 'Dashboard'])
+                    @can('view-own-bookings')
+                        @php($unreadNotificationCount = auth()->user()->bookingNotifications()->whereNull('read_at')->count())
+                        @include('layouts.sneat-nav-link', ['routeName' => 'notifications.index', 'icon' => 'bell', 'label' => 'Notifications', 'badgeCount' => $unreadNotificationCount])
+                    @endcan
                     @can('manage-profile')
                         @include('layouts.sneat-nav-link', ['routeName' => 'profile.show', 'icon' => 'user', 'label' => 'My profile'])
                     @endcan
