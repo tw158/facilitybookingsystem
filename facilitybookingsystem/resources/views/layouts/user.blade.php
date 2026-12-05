@@ -7,7 +7,7 @@
     <div class="layout-wrapper layout-content-navbar">
         <div class="layout-container">
             <aside id="layout-menu" class="layout-menu menu-vertical menu bg-menu-theme" aria-label="Account navigation">
-                <div class="app-brand py-3 px-3 gap-2">
+                <div class="app-brand py-4 px-3 gap-2">
                     <a href="{{ route('dashboard') }}" class="app-brand-link gap-2">
                         <span class="badge bg-label-primary p-2"><i class="bx bx-calendar fs-5" aria-hidden="true"></i></span>
                         <span class="app-brand-text fw-bold">Facilities Booking</span>
