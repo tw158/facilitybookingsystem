@@ -1,6 +1,7 @@
 <?php
 return [
-    // Use Apache for the API when the browser uses artisan serve: no single-worker self-call.
-    'booking_schedule_url'=>env('FACILITY_BOOKING_SCHEDULE_URL','http://127.0.0.1/facilitybookingsystem/facilitybookingsystem/public/api/bookings/schedule'),
+    // Use Apache or a separate worker so this HTTP request cannot call a single-worker server itself.
+    'booking_schedule_url'=>env('FACILITY_BOOKING_SCHEDULE_URL')
+        ?: rtrim(env('APP_URL', 'http://localhost'), '/').'/api/bookings/schedule',
     'booking_token'=>env('FACILITY_BOOKING_API_TOKEN'),
 ];
