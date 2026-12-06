@@ -12,5 +12,5 @@ class Booking extends Model
     protected $fillable = ['user_id', 'facility_id', 'starts_at', 'ends_at', 'purpose', 'status'];
     protected function casts(): array { return ['starts_at' => 'datetime', 'ends_at' => 'datetime']; }
     public function user(): BelongsTo { return $this->belongsTo(User::class); }
-    public function facility(): BelongsTo { return $this->belongsTo(Facility::class); }
+    public function facility(): BelongsTo { return $this->belongsTo(Facility::class)->withTrashed(); }
 }

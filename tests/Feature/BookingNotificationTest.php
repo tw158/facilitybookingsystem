@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Booking;
 use App\Models\BookingNotification;
+use App\Models\Facility;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -126,9 +127,15 @@ class BookingNotificationTest extends TestCase
 
     private function createBooking(User $user): Booking
     {
+        $facility = Facility::firstOrCreate(['name' => 'Notification Test Room'], [
+            'type' => 'Discussion room',
+            'capacity' => 8,
+            'location' => 'Test campus',
+        ]);
+
         return Booking::create([
             'user_id' => $user->id,
-            'facility_id' => 1,
+            'facility_id' => $facility->id,
             'starts_at' => now()->addDay(),
             'ends_at' => now()->addDay()->addHour(),
             'purpose' => 'Notification test booking',

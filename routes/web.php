@@ -26,6 +26,18 @@ Route::middleware('guest')->group(function () {
 Route::post('/logout', [LoginController::class, 'logout'])->middleware('auth')->name('logout');
 
 Route::middleware(['auth', EnsureActiveAccount::class, 'auth.session'])->group(function () {
+    Route::middleware('can:browse-facilities')->group(function () {
+        Route::get('/facilities', [\App\Http\Controllers\FacilityBrowseController::class,'index'])->name('facilities.index');
+        Route::get('/facilities/{facility}', [\App\Http\Controllers\FacilityBrowseController::class,'show'])->name('facilities.show');
+    });
+    Route::prefix('admin/facilities')->name('admin.facilities.')->middleware('can:manage-facilities')->group(function () {
+        Route::get('/{facility}/edit', [FacilityController::class,'edit'])->name('edit');
+        Route::delete('/{facility}', [FacilityController::class,'destroy'])->name('destroy');
+        Route::get('/{facility}/maintenance', [\App\Http\Controllers\Admin\FacilityMaintenanceController::class,'index'])->name('maintenance.index');
+        Route::post('/{facility}/maintenance', [\App\Http\Controllers\Admin\FacilityMaintenanceController::class,'store'])->name('maintenance.store');
+        Route::patch('/{facility}/maintenance/{maintenance}', [\App\Http\Controllers\Admin\FacilityMaintenanceController::class,'update'])->name('maintenance.update');
+        Route::delete('/{facility}/maintenance/{maintenance}', [\App\Http\Controllers\Admin\FacilityMaintenanceController::class,'destroy'])->name('maintenance.destroy');
+    });
     Route::view('/dashboard', 'dashboard')->name('dashboard');
 
     Route::get('/notifications', [BookingNotificationController::class, 'index'])

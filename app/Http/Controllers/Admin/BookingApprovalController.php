@@ -1,29 +1,57 @@
 <?php
-// Author: Au Zhen Lun (25WMR09808)
+
 namespace App\Http\Controllers\Admin;
-use App\Http\Controllers\Controller; 
-use App\Models\Booking; use App\Models\BookingNotification; 
-use Illuminate\Http\Request; 
+
+use App\Http\Controllers\Controller;
+use App\Models\Booking;
+use App\Models\BookingNotification;
+use App\Models\Facility;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
-class BookingApprovalController extends Controller {
- public function index(Request $request)
- {
-     $filters = $request->validate([
-         'status' => ['sometimes', 'nullable', Rule::in(['all', 'pending', 'approved', 'rejected'])],
-     ]);
-     $status = $filters['status'] ?? 'all';
-     $query = Booking::with('user', 'facility');
+use Illuminate\Validation\ValidationException;
 
-     if ($status !== 'all') {
-         $query->where('status', $status);
-     }
+class BookingApprovalController extends Controller
+{
+    public function index(Request $request)
+    {
+        $filters = $request->validate([
+            'status' => ['sometimes', 'nullable', Rule::in(['all', 'pending', 'approved', 'rejected'])],
+        ]);
+        $status = $filters['status'] ?? 'all';
+        $query = Booking::with('user', 'facility');
 
-     $bookings = $query->latest()->paginate(15)->withQueryString();
+        if ($status !== 'all') {
+            $query->where('status', $status);
+        }
 
-     return view('admin.bookings.index', ['bookings' => $bookings, 'status' => $status]);
- }
- public function update(Request $r,Booking $booking){$data=$r->validate(['status'=>['required',Rule::in(['approved','rejected'])]]);
-    if($booking->status!=='pending')return back()->withErrors(['booking'=>'Only pending bookings can be decided.']);
-        $booking->update($data);BookingNotification::create(['user_id'=>$booking->user_id,'booking_id'=>$booking->id,'message'=>"Your booking #{$booking->id} has been {$data['status']}."]);
-    return back()->with('success','Booking decision saved and notification created.');}
+        $bookings = $query->latest()->paginate(15)->withQueryString();
+
+        return view('admin.bookings.index', compact('bookings', 'status'));
+    }
+
+    public function update(Request $request, Booking $booking)
+    {
+        $data = $request->validate([
+            'status' => ['required', Rule::in(['approved', 'rejected'])],
+        ]);
+
+        DB::transaction(function () use ($booking, $data) {
+            // Keep decisions serialized with facility archive and booking writes.
+            Facility::withTrashed()->whereKey($booking->facility_id)->lockForUpdate()->firstOrFail();
+            $locked = Booking::whereKey($booking->id)->lockForUpdate()->firstOrFail();
+            if ($locked->status !== 'pending') {
+                throw ValidationException::withMessages(['booking' => 'Only pending bookings can be decided.']);
+            }
+
+            $locked->update($data);
+            BookingNotification::create([
+                'user_id' => $locked->user_id,
+                'booking_id' => $locked->id,
+                'message' => "Your booking #{$locked->id} has been {$data['status']}.",
+            ]);
+        }, 3);
+
+        return back()->with('success', 'Booking decision saved and notification created.');
+    }
 }

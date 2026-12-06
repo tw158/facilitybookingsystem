@@ -98,3 +98,39 @@ body { background: #f1f5f9; color: var(--ink); font-family: "Public Sans", syste
 .notification-list li { display: flex; align-items: start; gap: .65rem; padding: .7rem 0; }
 .notification-list li + li { border-top: 1px solid var(--line); }
 .notification-list .bx { color: var(--brand-dark); margin-top: .2rem; }
+/* Facility management details retained from the feature branch. */
+.facility-stat { background: linear-gradient(145deg, #fff, #f7faff); }
+.facility-stat .h3 { font-weight: 800; color: var(--ink); }
+.facility-card { transition: transform .2s ease, box-shadow .2s ease; }
+.facility-card:hover { transform: translateY(-3px); box-shadow: 0 16px 34px rgba(22, 41, 76, .12); }
+.facility-meta { display: flex; flex-wrap: wrap; gap: .5rem; color: #58677f; font-size: .88rem; }
+.facility-meta span { display: inline-flex; align-items: center; gap: .3rem; }
+.modal-header { align-items: flex-start; }
+.modal-title { font-weight: 800; }
+.modal-footer { gap: .4rem; }
+.booking-form-card { position: relative; overflow: hidden; background: linear-gradient(135deg, #fff, #f5f8ff); }
+.booking-form-card::after { content: ""; width: 150px; height: 150px; position: absolute; right: -60px; top: -70px; border-radius: 50%; background: #dce8ff; opacity: .6; }
+.booking-form-card form, .booking-form-card h2, .booking-form-card .section-label { position: relative; z-index: 1; }
+.notification-panel { border-left: 4px solid #38a169; background: linear-gradient(90deg, #f1fff8, #fff); }
+.notification-panel li::marker { color: #38a169; }
+.booking-status.status-cancelled { background: #edf0f5; color: #586275; }
+@media (max-width: 767.98px) {
+    .table-responsive .table { min-width: 720px; }
+    .facility-stat .h3 { font-size: 1.5rem; }
+    .modal-dialog { margin: .5rem; }
+}
+/* Motion system: brief, calm transitions that respect reduced-motion settings. */
+.content-wrapper { animation: page-enter .55s cubic-bezier(.2,.8,.2,1) both; }
+.page-hero { animation: hero-enter .7s cubic-bezier(.2,.8,.2,1) both; }
+.page-hero .bx { animation: hero-float 4.8s ease-in-out infinite; }
+.page-hero::before { content:""; position:absolute; width:170px; height:170px; left:48%; bottom:-112px; border-radius:50%; background:rgba(255,255,255,.08); animation: pulse-orb 4s ease-in-out infinite; }
+.motion-card { opacity:0; animation: card-enter .5s cubic-bezier(.2,.8,.2,1) forwards; transition:transform .24s ease, box-shadow .24s ease, border-color .24s ease; }
+.motion-card:nth-child(1){animation-delay:.10s}.motion-card:nth-child(2){animation-delay:.18s}.motion-card:nth-child(3){animation-delay:.26s}.motion-card:nth-child(4){animation-delay:.34s}.motion-card:nth-child(5){animation-delay:.42s}
+.motion-card:hover { transform:translateY(-7px); border-color:#b9ceff; box-shadow:0 18px 35px rgba(25,68,153,.15); }.motion-card:hover .stat-icon { transform:rotate(-7deg) scale(1.08); }.stat-icon { transition:transform .25s ease, background .25s ease; }
+.card { transition:transform .22s ease, box-shadow .22s ease; }.btn { transition:transform .18s ease, box-shadow .18s ease, background .18s ease; }.btn:active { transform:translateY(1px) scale(.98); }
+@keyframes page-enter { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:translateY(0); } }
+@keyframes hero-enter { from { opacity:0; transform:translateY(16px) scale(.985); } to { opacity:1; transform:translateY(0) scale(1); } }
+@keyframes card-enter { from { opacity:0; transform:translateY(16px); } to { opacity:1; transform:translateY(0); } }
+@keyframes hero-float { 0%,100% { transform:translateY(0) rotate(0); } 50% { transform:translateY(-10px) rotate(2deg); } }
+@keyframes pulse-orb { 0%,100% { transform:scale(.9); opacity:.45; } 50% { transform:scale(1.13); opacity:.9; } }
+@media (prefers-reduced-motion: reduce) { *,*::before,*::after { animation-duration:.01ms !important; animation-iteration-count:1 !important; scroll-behavior:auto !important; transition-duration:.01ms !important; } }

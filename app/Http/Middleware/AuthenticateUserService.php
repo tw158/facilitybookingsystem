@@ -15,6 +15,13 @@ class AuthenticateUserService
             return InterfaceResponse::make($request, 'F', 401, 'Service authentication required.');
         }
         $digest = hash('sha256', $token);
+        // Restricted same-application Facility credential, derived from the existing secret key.
+        foreach (['facility','booking'] as $localModule) {
+            if (config('app.key') && hash_equals(hash('sha256', \App\Services\FacilityBookingClient::localToken($localModule)), $digest)) {
+                $request->attributes->set('service_module', $localModule);
+                return $next($request);
+            }
+        }
 
         foreach (config('user_management.user_api_clients', []) as $module => $allowedHash) {
             if (is_string($allowedHash) && preg_match('/^[a-f0-9]{64}$/', $allowedHash) && hash_equals($allowedHash, $digest)) {
