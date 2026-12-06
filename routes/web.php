@@ -7,6 +7,7 @@ use App\Http\Controllers\MyBookingsController;
 use App\Http\Controllers\BookingController;
 use App\Http\Controllers\Admin\FacilityController;
 use App\Http\Controllers\Admin\BookingApprovalController;
+use App\Http\Controllers\BookingNotificationController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Middleware\EnsureActiveAccount;
 use Illuminate\Support\Facades\Route;
@@ -38,6 +39,11 @@ Route::middleware(['auth', EnsureActiveAccount::class, 'auth.session'])->group(f
         Route::delete('/{facility}/maintenance/{maintenance}', [\App\Http\Controllers\Admin\FacilityMaintenanceController::class,'destroy'])->name('maintenance.destroy');
     });
     Route::view('/dashboard', 'dashboard')->name('dashboard');
+
+    Route::get('/notifications', [BookingNotificationController::class, 'index'])
+        ->middleware('can:view-own-bookings')->name('notifications.index');
+    Route::patch('/notifications/{notification}/read', [BookingNotificationController::class, 'markAsRead'])
+        ->middleware('can:view-own-bookings')->name('notifications.read');
 
     Route::middleware('can:manage-profile')->group(function () {
         Route::get('/profile', [ProfileController::class, 'show'])->name('profile.show');

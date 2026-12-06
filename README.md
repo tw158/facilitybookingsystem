@@ -1,6 +1,6 @@
 # Facilities Booking System
 
-Laravel 12 application for facility browsing, maintenance, booking and administration. The Git repository contains the Laravel app in its `facilitybookingsystem` subfolder.
+Laravel 12 application for facility browsing, maintenance, booking and administration. The Git repository contains the Laravel app at its root.
 
 ## Requirements
 
@@ -18,7 +18,6 @@ cd C:\xampp\htdocs
 git clone https://github.com/tw158/facilitybookingsystem.git my-facility-app
 cd .\my-facility-app
 git switch feature/facility-management
-cd .\facilitybookingsystem
 ```
 
 Create a **new, empty database** in the chosen MariaDB instance using phpMyAdmin or its CLI. For example, after confirming your XAMPP instance is on 3307:
@@ -29,7 +28,7 @@ Create a **new, empty database** in the chosen MariaDB instance using phpMyAdmin
 
 If MariaDB uses a password, use its interactive `-p` option; do not put a password in the command line. Change the database name to a unique local name if needed. Never run this database creation command against an existing project database.
 
-Run the setup script from the Laravel folder. It detects this project's path under the selected XAMPP `htdocs`, creates `.env` and a secure app key only if missing, installs Composer dependencies, checks storage permissions and runs additive migrations. It does not reset tables or replace an existing key. An interrupted first installation can be rerun safely.
+Run the setup script from the repository root. It detects this project's path under the selected XAMPP `htdocs`, creates `.env` and a secure app key only if missing, installs Composer dependencies, checks storage permissions and runs additive migrations. It does not reset tables or replace an existing key. An interrupted first installation can be rerun safely.
 
 ```powershell
 .\setup-local.ps1 -XamppPath 'C:\xampp' -DbPort 3307 -DbName 'facility_booking_system' -SeedAdmin
@@ -39,8 +38,13 @@ Use `-PhpPath` and `-ComposerPath` if those tools are installed elsewhere. Use `
 
 If `.env` already exists, review its `APP_URL`, `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME` and `DB_PASSWORD` yourself. The script deliberately leaves the file and its `APP_KEY` untouched. To generate a key manually on a **genuinely new** installation only, run `php artisan key:generate` after copying `.env.example`.
 
-The script scopes `SESSION_COOKIE` and `SESSION_PATH` to the new app URL. If setting up manually, use a unique cookie name for each Laravel project on `localhost`, and set `SESSION_PATH` to the path portion of `APP_URL` (for example `/my-facility-app/facilitybookingsystem/public`). Keep CSRF middleware enabled.
+The script scopes `SESSION_COOKIE` and `SESSION_PATH` to the new app URL. If setting up manually, use a unique cookie name for each Laravel project on `localhost`, and set `SESSION_PATH` to the path portion of `APP_URL` (for example `/my-facility-app/public`). Keep CSRF middleware enabled.
 
+## Existing checkout after the repository move
+
+If you previously ran the app from the `facilitybookingsystem` subfolder, copy that folder's existing `.env` to the repository root **before** running setup here. Keep its `APP_KEY` and database settings. Update `APP_URL` and `SESSION_PATH` to the new root-level `/public` URL, and choose a unique `SESSION_COOKIE` for that URL. Then run `php artisan config:clear` and the root-level `setup-local.ps1`; migrations are additive. Install Composer dependencies at the new root. Do not generate a new key for an existing installation.
+
+On a machine where XAMPP MariaDB listens only on the IPv6 loopback address, `DB_HOST=localhost` may work while `127.0.0.1` does not. Verify the intended MariaDB port before changing this machine-local `.env` setting.
 ## Module API configuration
 
 The Facility module calls the Booking Schedule API through HTTP. By default its URL is derived from `APP_URL` plus `/api/bookings/schedule`, so it works with different folder names and localhost ports. If Booking runs separately, set `FACILITY_BOOKING_SCHEDULE_URL` and a matching `FACILITY_BOOKING_API_TOKEN` in `.env`. The `USER_API_*_TOKEN_HASH` variables configure separate module credentials. For the same Laravel installation, the existing code derives a scoped local token from `APP_KEY`; leave those token settings empty. `BOOKING_API_ENDPOINT` and `BOOKING_API_TOKEN` are optional until the Booking-side HTTP integration is completed.
@@ -52,7 +56,7 @@ Serve the app with Apache while using the local HTTP API. A single-worker `php a
 Start Apache and the correct MariaDB instance in XAMPP, then run:
 
 ```powershell
-cd C:\xampp\htdocs\my-facility-app\facilitybookingsystem
+cd C:\xampp\htdocs\my-facility-app
 .\start-local.ps1 -XamppPath 'C:\xampp'
 ```
 
@@ -74,6 +78,6 @@ The test suite uses in-memory SQLite according to `phpunit.xml`; it does not wip
 - **HTTP 419:** A form opened before a login, logout, session expiry, or cookie-setting change can contain an old CSRF token. Use the **Return to sign in** link (or enter the login URL in the address bar) to make a fresh GET request, then submit the new form. Do not use the browser's **Resubmit** option for the expired POST. Use the same host as `APP_URL` (`127.0.0.1` and `localhost` have separate cookies). If a fresh form still fails, clear cookies for only that host, check that cookies are enabled, and confirm `SESSION_COOKIE` is unique, `SESSION_PATH` covers both the login page and its POST URL, and the session database is reachable. Keep CSRF protection enabled.
 - **Blade cache rename access denied:** Run `start-local.ps1 -NoBrowser` to test write, rename and delete access in `storage` and `bootstrap/cache`. Check the directory ACL, read-only attributes, Windows Defender history and concurrent PHP processes. Stop competing processes before retrying. `php artisan view:clear` removes only generated Blade views if a stale compiled file is locked. Do not grant `Everyone` full access or edit `vendor`.
 - **No Composer:** Install Composer 2 and pass `-ComposerPath` if it is not on `PATH`. A clone does not include `vendor`.
-- **Wrong folder URL:** The app is inside the repository's `facilitybookingsystem` folder. Set `APP_URL` to that folder's `/public` URL, or pass the correct `-AppUrl` during first setup.
+- **Wrong folder URL:** The Laravel app is at the repository root. Set `APP_URL` to the repository path followed by `/public`, or pass the correct `-AppUrl` during first setup.
 
 Never use `migrate:fresh`, `db:wipe`, or `key:generate` on an existing installation to fix a startup problem.
