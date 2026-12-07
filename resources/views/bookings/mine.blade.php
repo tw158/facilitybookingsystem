@@ -1,40 +1,39 @@
 @extends('layouts.user')
 @section('title', 'My bookings')
 @section('content')
-<div class="app-page-heading"><div><div class="section-label"><i class="bx bx-calendar-plus"></i> Booking centre</div><h1 class="h3">My bookings</h1><p class="text-body-secondary mb-0">Plan your campus activities and keep every reservation organised.</p></div><span class="soft-icon"><i class="bx bx-calendar-check"></i></span></div>
+<div class="app-page-heading">
+    <div>
+        <h1 class="h3">My bookings</h1>
+        <p class="text-body-secondary mb-0">View your requests and manage upcoming bookings.</p>
+    </div>
+    <a class="btn btn-primary" href="{{ route('facilities.index') }}">Book a facility</a>
+</div>
+@if($slot)
 <div class="card card-body p-3 p-sm-4 mb-4 booking-form-card">
-    <div class="section-label"><i class="bx bx-plus-circle"></i> New request</div><h2 class="h5 mb-3">Reserve a facility</h2>
+    <h2 class="h5 mb-3">Confirm your booking</h2>
     <p>Times are shown in Malaysia time.
-        @if($slot)
-            <a href="{{ route('facilities.show', ['facility' => $slot['facility'], 'date' => $slot['start']->toDateString(), 'unit' => $slot['unit']]) }}">Choose another time slot</a>.
-        @else
-            <a href="{{ route('facilities.index') }}">Browse facilities and check availability</a>.
-        @endif
+        <a href="{{ route('facilities.show', ['facility' => $slot['facility'], 'date' => $slot['start']->toDateString(), 'unit' => $slot['unit']]) }}">Choose another time slot</a>.
     </p>
-    <form method="POST" action="{{ route('bookings.store') }}" class="row g-3" id="new-request">@csrf
+    <form method="POST" action="{{ route('bookings.store') }}" class="row g-3" id="new-request">
+        @csrf
         <input type="hidden" name="malaysia_time" value="1">
-        @if($slot)
-            <input type="hidden" name="facility_id" value="{{ $slot['facility']->id }}">
-            @if($slot['unit'])
-                <input type="hidden" name="unit_number" value="{{ $slot['unit'] }}">
-            @endif
-            <input type="hidden" name="starts_at" value="{{ $slot['start']->format('Y-m-d\TH:i') }}">
-            <input type="hidden" name="ends_at" value="{{ $slot['end']->format('Y-m-d\TH:i') }}">
-            <dl class="col-12 row g-2 mb-0">
-                <div class="col-md-4"><dt>Facility</dt><dd class="mb-0">{{ $slot['facility']->name }}{{ $slot['unit'] ? ' · '.$slot['facility']->unitLabel().' '.$slot['unit'] : '' }} ({{ $slot['facility']->location }})</dd></div>
-                <div class="col-md-4"><dt>Start</dt><dd class="mb-0">{{ $slot['start']->format('d M Y, g:i A') }}</dd></div>
-                <div class="col-md-4"><dt>End</dt><dd class="mb-0">{{ $slot['end']->format('d M Y, g:i A') }}</dd></div>
-            </dl>
-        @else
-        <div class="col-md-3"><label class="form-label" for="facility_id">Facility</label><select class="form-select" id="facility_id" name="facility_id" required><option value="">Choose a facility</option>@foreach($facilities as $facility)<option value="{{$facility->id}}" @selected(old('facility_id', request('facility_id'))==$facility->id)>{{$facility->name}} ({{$facility->location}})</option>@endforeach</select></div>
-        <div class="col-md-3"><label class="form-label" for="starts_at">Start</label><input class="form-control" id="starts_at" name="starts_at" type="datetime-local" required value="{{ old('starts_at', request('from')) }}"></div>
-        <div class="col-md-3"><label class="form-label" for="ends_at">End</label><input class="form-control" id="ends_at" name="ends_at" type="datetime-local" required value="{{ old('ends_at', request('to')) }}"></div>
+        <input type="hidden" name="facility_id" value="{{ $slot['facility']->id }}">
+        @if($slot['unit'])
+            <input type="hidden" name="unit_number" value="{{ $slot['unit'] }}">
         @endif
-        <div class="{{ $slot ? 'col-12 col-md-auto' : 'col-md-3' }} d-flex align-items-end">
+        <input type="hidden" name="starts_at" value="{{ $slot['start']->format('Y-m-d\TH:i') }}">
+        <input type="hidden" name="ends_at" value="{{ $slot['end']->format('Y-m-d\TH:i') }}">
+        <dl class="col-12 row g-2 mb-0">
+            <div class="col-md-4"><dt>Facility</dt><dd class="mb-0">{{ $slot['facility']->name }}{{ $slot['unit'] ? ' · '.$slot['facility']->unitLabel().' '.$slot['unit'] : '' }} ({{ $slot['facility']->location }})</dd></div>
+            <div class="col-md-4"><dt>Start</dt><dd class="mb-0">{{ $slot['start']->format('d M Y, g:i A') }}</dd></div>
+            <div class="col-md-4"><dt>End</dt><dd class="mb-0">{{ $slot['end']->format('d M Y, g:i A') }}</dd></div>
+        </dl>
+        <div class="col-12 col-md-auto d-flex align-items-end">
             <button class="btn btn-primary w-100">Submit request</button>
         </div>
     </form>
 </div>
+@endif
 @if($notifications->isNotEmpty())<div class="card card-body p-3 p-sm-4 mb-4 notification-panel"><div class="section-label"><i class="bx bx-bell"></i> Updates</div><h2 class="h5 mb-3">Recent notifications</h2><ul class="mb-0 ps-3">@foreach($notifications as $notification)<li class="mb-1">{{$notification->message}} <small class="text-body-secondary">{{$notification->created_at->diffForHumans()}}</small></li>@endforeach</ul></div>@endif
 <div class="card card-body p-3 p-sm-4 record-card" id="booking-list">
     <form method="GET" action="{{ route('bookings.mine') }}#booking-list" class="row g-2 align-items-end mb-3">

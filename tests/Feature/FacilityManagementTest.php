@@ -181,7 +181,8 @@ class FacilityManagementTest extends TestCase {
             ->assertSee('type="hidden" name="starts_at" value="2026-12-07T11:00"', false)
             ->assertDontSee('id="facility_id"', false)->assertDontSee('type="datetime-local"', false)
             ->assertDontSee('name="purpose"', false);
-        $this->get(route('bookings.mine'))->assertOk()->assertSee('id="facility_id"', false);
+        $this->get(route('bookings.mine'))->assertOk()->assertSee('Book a facility')
+            ->assertDontSee('id="new-request"', false)->assertDontSee('type="datetime-local"', false);
         $this->post(route('bookings.store'), [
             'facility_id' => $facility->id, 'starts_at' => '2026-12-07T11:00', 'ends_at' => '2026-12-07T12:00',
             'malaysia_time' => '1',

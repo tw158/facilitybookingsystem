@@ -142,7 +142,7 @@ class UserManagementTest extends TestCase
             $this->actingAs($member)->get('/profile')->assertOk();
             $this->get('/admin/users')->assertForbidden();
             $this->patch('/admin/users/'.$target->id, ['role' => 'lecturer', 'status' => 'inactive'])->assertForbidden();
-            $this->get('/my-bookings')->assertOk()->assertSee('Reserve a facility');
+            $this->get('/my-bookings')->assertOk()->assertSee('Book a facility')->assertDontSee('Submit request');
         }
         $this->assertSame('student', $target->fresh()->role);
     }

@@ -12,7 +12,6 @@ class MyBookingsController extends Controller
 {
     public function index(Request $request)
     {
-        $facilities = Facility::where('is_active', true)->orderBy('name')->get();
         $selection = Validator::make($request->query(), [
             'facility_id' => ['required', 'integer', 'min:1'],
             'unit_number' => ['nullable', 'integer', 'min:1'],
@@ -22,7 +21,7 @@ class MyBookingsController extends Controller
         $slot = null;
         if ($selection->passes()) {
             $data = $selection->validated();
-            $facility = $facilities->find((int) $data['facility_id']);
+            $facility = Facility::where('is_active', true)->find((int) $data['facility_id']);
             $unit = (int) ($data['unit_number'] ?? 0);
             if ($facility && (!$facility->requiresUnitSelection() || ($unit >= 1 && $unit <= $facility->unit_count))) {
                 $slot = [
@@ -55,7 +54,6 @@ class MyBookingsController extends Controller
             'records' => $upcoming->reverse()->concat($history),
             'statuses' => $statuses,
             'status' => $status,
-            'facilities' => $facilities->reject(fn (Facility $facility) => $facility->requiresUnitSelection()),
             'notifications' => $request->user()->bookingNotifications()->latest()->take(5)->get(),
             'slot' => $slot,
         ]);
