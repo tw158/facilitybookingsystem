@@ -11,6 +11,36 @@ use Illuminate\Validation\ValidationException;
 
 class FacilityManagementTest extends TestCase {
     use RefreshDatabase;
+    protected function setUp(): void {
+        parent::setUp();
+        Http::fake(function ($request) {
+            if (str_contains($request->url(), '/api/facilities/')) return $this->facilityApiResponse($request);
+            $from = \Carbon\CarbonImmutable::parse($request['from']);
+            $to = \Carbon\CarbonImmutable::parse($request['to']);
+            $records = Booking::where('facility_id', $request['facilityId'])
+                ->whereIn('status', ['pending', 'approved'])
+                ->where('starts_at', '<', $to)->where('ends_at', '>', $from)->get();
+            return Http::response(['status' => 'S', 'requestID' => $request['requestID'],
+                'timeStamp'=>now('UTC')->format('Y-m-d H:i:s'),
+                'data' => $records->map(fn ($booking) => [
+                    'facilityId' => $booking->facility_id, 'unitNumber' => $booking->unit_number,
+                    'startTime' => $booking->starts_at->toIso8601String(),
+                    'endTime' => $booking->ends_at->toIso8601String(),
+                    'bookingStatus' => $booking->status,
+                ])->all()]);
+        });
+    }
+    private function facilityApiResponse($request) {
+        preg_match('~/api/facilities/(\d+)~',$request->url(),$parts);
+        $facility = Facility::find((int)($parts[1] ?? 0));
+        if (!$facility) return Http::response(['status'=>'F'],404);
+        $data = str_contains($request->url(), '/availability')
+            ? ['facilityId'=>$facility->id,'available'=>true,'reason'=>'Available']
+            : ['facilityId'=>$facility->id,'active'=>$facility->is_active,'unitCount'=>$facility->unit_count,
+                'requiresUnitSelection'=>$facility->requiresUnitSelection()];
+        return Http::response(['status'=>'S','requestID'=>$request['requestID'],
+            'timeStamp'=>now('UTC')->format('Y-m-d H:i:s'),'data'=>$data]);
+    }
     private function user(string $role='admin'): User { return User::factory()->create(['role'=>$role]); }
     private function data(array $extra=[]): array {
         return array_replace(['name'=>'Meeting Room Test','type'=>'Meeting room','capacity'=>20,'location'=>'Block C',
@@ -29,7 +59,10 @@ class FacilityManagementTest extends TestCase {
     }
     private function query(array $values=[]): string { return http_build_query($values+['requestID'=>(string)Str::uuid()]); }
     private function emptySchedule(): void {
-        Http::swap(new \Illuminate\Http\Client\Factory()); Http::fake(fn($r)=>Http::response(['status'=>'S','requestID'=>$r['requestID'],'data'=>[]]));
+        Http::swap(new \Illuminate\Http\Client\Factory()); Http::fake(fn($r)=>
+            str_contains($r->url(), '/api/facilities/') ? $this->facilityApiResponse($r)
+                : Http::response(['status'=>'S','requestID'=>$r['requestID'],
+                    'timeStamp'=>now('UTC')->format('Y-m-d H:i:s'),'data'=>[]]));
     }
     public function test_admin_creates_updates_description_and_validates(): void {
         $this->actingAs($this->user())->post('/admin/facilities',$this->data())->assertSessionHasNoErrors();
@@ -39,6 +72,92 @@ class FacilityManagementTest extends TestCase {
         $this->get('/admin/facilities/'.$f->id.'/edit')->assertOk()->assertSee('Changed description');
         $this->post('/admin/facilities',$this->data(['capacity'=>0,'name'=>'','is_active'=>'wrong']))->assertSessionHasErrors(['name','capacity','is_active']);
         $this->post('/admin/facilities',$this->data())->assertSessionHasErrors('name');
+    }
+    public function test_facility_types_sport_validation_and_combined_filter(): void {
+        $this->actingAs($this->user());
+        foreach (Facility::TYPES as $type) {
+            $data = $this->data(['name' => $type.' venue', 'type' => $type,
+                'capacity' => $type === 'Individual study room' ? 1 : 8]);
+            if ($type === 'Sports facility') $data['sport_type'] = 'Badminton';
+            $this->post('/admin/facilities', $data)->assertSessionHasNoErrors();
+        }
+        $this->post('/admin/facilities', $this->data(['name'=>'Missing sport','type'=>'Sports facility']))
+            ->assertSessionHasErrors('sport_type');
+        $this->post('/admin/facilities', $this->data(['name'=>'Wrong sport','type'=>'Sports facility','sport_type'=>'Golf']))
+            ->assertSessionHasErrors('sport_type');
+        $this->post('/admin/facilities', $this->data(['name'=>'Shared study','type'=>'Individual study room','capacity'=>2]))
+            ->assertSessionHasErrors('capacity');
+        $this->post('/admin/facilities', $this->data(['name'=>'No stale sport','sport_type'=>'Tennis']))
+            ->assertSessionHasNoErrors();
+        $this->assertNull(Facility::where('name','No stale sport')->firstOrFail()->sport_type);
+        $this->get('/admin/facilities?type=Sports+facility&sport_type=Badminton')
+            ->assertOk()->assertSee('Sports facility venue')->assertDontSee('Discussion room venue');
+    }
+    public function test_unit_closure_blocks_only_that_unit_and_requires_reason(): void {
+        $admin = $this->user();
+        $student = $this->user('student');
+        $facility = $this->facility(['unit_count'=>2]);
+        [$from,$to] = $this->times();
+        $url = route('admin.facilities.closures.store',$facility);
+        $payload = ['unit_number'=>1,'starts_at'=>$from->toIso8601String(),
+            'ends_at'=>$to->toIso8601String(),'reason'=>'Electrical repair','confirm_close'=>1];
+        $this->actingAs($student)->post($url,$payload)->assertForbidden();
+        $this->actingAs($admin)->post($url,array_replace($payload,['reason'=>'   ']))->assertSessionHasErrors('reason');
+        $this->post($url,$payload)->assertSessionHasNoErrors();
+        $this->assertDatabaseCount('facility_closures',1);
+        $service = app(BookingService::class);
+        try { $service->create($student,['facility_id'=>$facility->id,'unit_number'=>1,
+                'starts_at'=>$from->toIso8601String(),'ends_at'=>$to->toIso8601String(),'purpose'=>'Study']);
+            $this->fail('Closed unit accepted a booking.');
+        } catch (ValidationException $error) { $this->assertArrayHasKey('facility_id',$error->errors()); }
+        $other = $service->create($student,['facility_id'=>$facility->id,'unit_number'=>2,
+            'starts_at'=>$from->toIso8601String(),'ends_at'=>$to->toIso8601String(),'purpose'=>'Study']);
+        $this->assertSame(2,$other->unit_number);
+        $this->post($url,['unit_number'=>2,'starts_at'=>$from->toIso8601String(),
+            'ends_at'=>$to->toIso8601String(),'reason'=>'Another repair','confirm_close'=>1])
+            ->assertSessionHasErrors('starts_at');
+        $closure = $facility->closures()->firstOrFail();
+        $this->patch(route('admin.facilities.closures.reopen',[$facility,$closure]),
+            ['confirm_reopen'=>1])->assertSessionHasNoErrors();
+        $this->assertNotNull($closure->fresh()->reopened_at);
+    }
+    public function test_single_unit_closure_blocks_implicit_unit_and_whole_closure_cannot_overlap(): void {
+        $facility = $this->facility();
+        [$from,$to] = $this->times();
+        $this->actingAs($this->user())->post(route('admin.facilities.closures.store',$facility),[
+            'unit_number'=>1,'starts_at'=>$from->toIso8601String(),
+            'ends_at'=>$to->toIso8601String(),'reason'=>'Electrical repair','confirm_close'=>1,
+        ])->assertSessionHasNoErrors();
+        $availability = app(FacilityAvailabilityService::class)->check($facility,$from,$to);
+        $this->assertFalse($availability['available']);
+        $this->post(route('admin.facilities.closures.store',$facility),[
+            'starts_at'=>$from->toIso8601String(),'ends_at'=>$to->toIso8601String(),
+            'reason'=>'Whole venue repair','confirm_close'=>1,
+        ])->assertSessionHasErrors('starts_at');
+        $this->actingAs($this->user('student'))->post(route('bookings.store'),[
+            'facility_id'=>$facility->id,'starts_at'=>$from->toIso8601String(),
+            'ends_at'=>$to->toIso8601String(),
+        ])->assertSessionHasErrors('facility_id');
+        $this->assertDatabaseCount('bookings',0);
+    }
+    public function test_configured_hours_and_study_capacity_are_enforced(): void {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-07 00:00:00 UTC'));
+        $admin = $this->user();
+        $data = $this->data(['name'=>'Study cubicles','type'=>'Individual study room',
+            'capacity'=>1,'unit_count'=>2,'operating_days'=>[1],
+            'opening_time'=>'09:00','closing_time'=>'12:00','slot_minutes'=>30]);
+        $this->actingAs($admin)->post('/admin/facilities',$data)->assertSessionHasNoErrors();
+        $facility = Facility::where('name','Study cubicles')->firstOrFail();
+        $this->assertSame([1],$facility->operating_days);
+        $student = $this->user('student');
+        $service = app(BookingService::class);
+        $make = fn ($start,$end) => $service->create($student,[
+            'facility_id'=>$facility->id,'unit_number'=>1,'starts_at'=>$start,'ends_at'=>$end,'purpose'=>'Study']);
+        try { $make('2026-12-08T09:00:00+08:00','2026-12-08T09:30:00+08:00');
+            $this->fail('Closed day accepted a booking.');
+        } catch (ValidationException $error) { $this->assertArrayHasKey('facility_id',$error->errors()); }
+        $booking = $make('2026-12-14T09:00:00+08:00','2026-12-14T09:30:00+08:00');
+        $this->assertSame(1,$booking->unit_number);
     }
     public function test_admin_can_replace_a_photo_and_students_can_view_it(): void {
         \Illuminate\Support\Facades\Storage::fake('local');
@@ -192,6 +311,20 @@ class FacilityManagementTest extends TestCase {
         ]);
     }
 
+    public function test_facility_page_uses_schedule_api_and_fails_closed_when_it_is_unavailable(): void {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-07 00:00:00 UTC'));
+        $facility = $this->facility();
+        Http::swap(new \Illuminate\Http\Client\Factory());
+        Http::fake(fn () => Http::response([], 503));
+
+        $this->actingAs($this->user('student'))
+            ->get(route('facilities.show', $facility).'?date=2026-12-07')
+            ->assertOk()->assertSee('Unavailable')->assertDontSee('data-booking-slot');
+        Http::assertSent(fn ($request) => $request['facilityId'] === $facility->id
+            && \Illuminate\Support\Str::isUuid($request['requestID'])
+            && $request->hasHeader('Authorization'));
+    }
+
     public function test_booking_table_sorts_and_filters_the_requesters_bookings(): void {
         $facility = $this->facility();
         $student = $this->user('student');
@@ -279,7 +412,8 @@ class FacilityManagementTest extends TestCase {
         $this->emptySchedule();
         $this->assertTrue(app(FacilityAvailabilityService::class)->check($f,$from,$to)['available']);
         Http::assertSent(fn($r)=>$r['facilityId']===$f->id && $r->hasHeader('Authorization'));
-        Http::swap(new \Illuminate\Http\Client\Factory()); Http::fake(fn($r)=>Http::response(['status'=>'S','requestID'=>$r['requestID'],'data'=>[
+        Http::swap(new \Illuminate\Http\Client\Factory()); Http::fake(fn($r)=>Http::response(['status'=>'S','requestID'=>$r['requestID'],
+            'timeStamp'=>now('UTC')->format('Y-m-d H:i:s'),'data'=>[
             ['facilityId'=>$f->id,'startTime'=>$from->toIso8601String(),'endTime'=>$to->toIso8601String(),'bookingStatus'=>'pending']]]));
         $this->assertFalse(app(FacilityAvailabilityService::class)->check($f,$from,$to)['available']);
         Http::swap(new \Illuminate\Http\Client\Factory()); Http::fake(fn()=>Http::response([],503));
@@ -296,7 +430,7 @@ class FacilityManagementTest extends TestCase {
         $this->assertFalse(app(FacilityAvailabilityService::class)->check($f,$from,$to)['available']);
         $this->actingAs($this->user('student'))->post('/bookings',['facility_id'=>$f->id,'starts_at'=>$from,'ends_at'=>$to,'purpose'=>'Study'])
             ->assertSessionHasErrors('facility_id');
-        Http::assertNothingSent();
+        Http::assertSent(fn ($request) => str_contains($request->url(), '/api/facilities/'));
     }
     public function test_overlap_and_consecutive_bookings(): void {
         $f=$this->facility(); $b=$this->booking($f); [$from,$to]=$this->times();

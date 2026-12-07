@@ -9,10 +9,11 @@
     <a class="btn btn-primary" href="{{ route('facilities.index') }}">Book a facility</a>
 </div>
 @if($slot)
+@php($availabilityUrl = route('facilities.show', ['facility' => $slot['facility'], 'date' => $slot['start']->toDateString(), 'unit' => $slot['unit']]))
 <div class="card card-body p-3 p-sm-4 mb-4 booking-form-card">
-    <h2 class="h5 mb-3">Confirm your booking</h2>
+    <div class="d-flex justify-content-between align-items-start gap-2 mb-3"><h2 class="h5 mb-0">Confirm your booking</h2><a class="btn btn-sm btn-icon btn-outline-secondary" href="{{ $availabilityUrl }}" aria-label="Close booking time slot" title="Close booking time slot"><i class="bx bx-x" aria-hidden="true"></i></a></div>
     <p>Times are shown in Malaysia time.
-        <a href="{{ route('facilities.show', ['facility' => $slot['facility'], 'date' => $slot['start']->toDateString(), 'unit' => $slot['unit']]) }}">Choose another time slot</a>.
+        <a href="{{ $availabilityUrl }}">Choose another time slot</a>.
     </p>
     <form method="POST" action="{{ route('bookings.store') }}" class="row g-3" id="new-request">
         @csrf
@@ -31,6 +32,7 @@
         <div class="col-12 col-md-auto d-flex align-items-end">
             <button class="btn btn-primary w-100">Submit request</button>
         </div>
+        <div class="col-12 col-md-auto d-flex align-items-end"><a class="btn btn-outline-secondary w-100" href="{{ $availabilityUrl }}">Cancel</a></div>
     </form>
 </div>
 @endif
