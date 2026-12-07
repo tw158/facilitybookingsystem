@@ -31,6 +31,11 @@ class FacilityBrowseController extends Controller {
         $day = CarbonImmutable::parse($date, FacilityInput::VENUE_TIMEZONE);
         $slots = $facility->is_active ? $service->slotsForDay($facility, $day) : [];
 
-        return view('facilities.show', compact('facility', 'date', 'today', 'latest', 'slots'));
+        $weekStart = $day->lt($today->addDays(7))
+            ? $today
+            : $day->startOfWeek()->max($today)->min($latest->subDays(6));
+        $weekDates = array_map(fn (int $offset) => $weekStart->addDays($offset), range(0, 6));
+
+        return view('facilities.show', compact('facility', 'date', 'today', 'latest', 'slots', 'weekDates'));
     }
 }

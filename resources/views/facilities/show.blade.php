@@ -21,9 +21,20 @@
     @if(!$facility->is_active)
         <p class="mb-0 text-muted">This venue is currently inactive.</p>
     @else
+        <nav class="booking-date-strip mb-3" aria-label="Quick booking dates">
+            @foreach($weekDates as $day)
+                @php($selected = $day->toDateString() === $date)
+                <a class="btn {{ $selected ? 'btn-primary' : 'btn-outline-primary' }}"
+                    href="{{ route('facilities.show', ['facility' => $facility, 'date' => $day->toDateString()]) }}"
+                    @if($selected) aria-current="date" @endif>
+                    <span class="d-block">{{ $day->isSameDay($today) ? 'Today' : ($day->isSameDay($today->addDay()) ? 'Tomorrow' : $day->format('D')) }}</span>
+                    <small class="d-block">{{ $day->format('j M') }}</small>
+                </a>
+            @endforeach
+        </nav>
         <form method="GET" action="{{ route('facilities.show', $facility) }}" class="row g-2 align-items-end mb-4">
             <div class="col-sm-auto">
-                <label for="slot-date" class="form-label">Date</label>
+                <label for="slot-date" class="form-label">Choose another date</label>
                 <input id="slot-date" type="date" name="date" class="form-control" required data-slot-date
                     value="{{ $date }}" min="{{ $today->toDateString() }}" max="{{ $latest->toDateString() }}">
             </div>

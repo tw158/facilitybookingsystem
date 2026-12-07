@@ -33,9 +33,26 @@
     </form>
 </div>
 @if($notifications->isNotEmpty())<div class="card card-body p-3 p-sm-4 mb-4 notification-panel"><div class="section-label"><i class="bx bx-bell"></i> Updates</div><h2 class="h5 mb-3">Recent notifications</h2><ul class="mb-0 ps-3">@foreach($notifications as $notification)<li class="mb-1">{{$notification->message}} <small class="text-body-secondary">{{$notification->created_at->diffForHumans()}}</small></li>@endforeach</ul></div>@endif
-<div class="card card-body p-3 p-sm-4 record-card">
+<div class="card card-body p-3 p-sm-4 record-card" id="booking-list">
+    <form method="GET" action="{{ route('bookings.mine') }}#booking-list" class="row g-2 align-items-end mb-3">
+        @if($slot)
+            <input type="hidden" name="facility_id" value="{{ $slot['facility']->id }}">
+            <input type="hidden" name="from" value="{{ $slot['start']->format('Y-m-d\TH:i') }}">
+            <input type="hidden" name="to" value="{{ $slot['end']->format('Y-m-d\TH:i') }}">
+        @endif
+        <div class="col-sm-auto">
+            <label class="form-label" for="booking-status-filter">Booking status</label>
+            <select class="form-select" id="booking-status-filter" name="status">
+                <option value="">All statuses</option>
+                @foreach($statuses as $value => $label)
+                    <option value="{{ $value }}" @selected($status === $value)>{{ $label }}</option>
+                @endforeach
+            </select>
+        </div>
+        <div class="col-sm-auto"><button type="submit" class="btn btn-outline-primary">Filter</button></div>
+    </form>
     @if(count($records) === 0)
-        <div class="text-center py-4"><span class="soft-icon mx-auto mb-3"><i class="bx bx-calendar-x"></i></span><h2 class="h5 mb-2">No bookings yet</h2><p class="text-body-secondary mb-0">Your upcoming reservations will appear here.</p></div>
+        <div class="text-center py-4"><span class="soft-icon mx-auto mb-3"><i class="bx bx-calendar-x"></i></span><h2 class="h5 mb-2">{{ $status ? 'No bookings match this status' : 'No bookings yet' }}</h2><p class="text-body-secondary mb-0">{{ $status ? 'Select another status to see more bookings.' : 'Your upcoming reservations will appear here.' }}</p></div>
     @else
         <div class="table-responsive"><table class="table table-hover align-middle mb-0"><thead class="table-light"><tr><th scope="col">Booking ID</th><th scope="col">Facility</th><th scope="col">Start</th><th scope="col">End</th><th scope="col">Status</th><th scope="col"></th></tr></thead>
         <tbody>@foreach($records as $record)<tr><td>#{{ $record->id }}</td><td class="fw-semibold">{{ $record->facility->name ?? 'Facility #'.$record->facility_id }}</td><td>{{ $record->starts_at->copy()->setTimezone(\App\Support\FacilityInput::VENUE_TIMEZONE)->format('d M Y H:i') }}</td><td>{{ $record->ends_at->copy()->setTimezone(\App\Support\FacilityInput::VENUE_TIMEZONE)->format('d M Y H:i') }}</td><td><span class="booking-status status-{{ $record->status }}">{{ ucfirst($record->status) }}</span></td><td>@if(in_array($record->status, ['pending', 'approved']) && $record->starts_at->isFuture())<form method="POST" action="{{ route('bookings.cancel', $record) }}">@csrf @method('PATCH')<button class="btn btn-sm btn-outline-danger">Cancel</button></form>@endif</td></tr>@endforeach</tbody></table></div>

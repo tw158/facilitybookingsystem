@@ -31,8 +31,27 @@ class MyBookingsController extends Controller
             }
         }
 
+        $statuses = [
+            'pending' => 'Pending approval',
+            'approved' => 'Approved',
+            'rejected' => 'Rejected',
+            'cancelled' => 'Cancelled',
+        ];
+        $status = $request->query('status');
+        $status = is_string($status) && isset($statuses[$status]) ? $status : null;
+        $records = Booking::query()->with('facility')
+            ->where('user_id', $request->user()->id)
+            ->when($status, fn ($query) => $query->where('status', $status))
+            ->latest('starts_at')->get();
+        $now = now();
+        [$upcoming, $history] = $records->partition(fn (Booking $booking) =>
+            $booking->starts_at > $now && in_array($booking->status, ['pending', 'approved'], true)
+        );
+
         return view('bookings.mine', [
-            'records' => Booking::query()->with('facility')->where('user_id', $request->user()->id)->latest('starts_at')->get(),
+            'records' => $upcoming->reverse()->concat($history),
+            'statuses' => $statuses,
+            'status' => $status,
             'facilities' => $facilities,
             'notifications' => $request->user()->bookingNotifications()->latest()->take(5)->get(),
             'slot' => $slot,

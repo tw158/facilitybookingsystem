@@ -169,7 +169,8 @@ class FacilityManagementTest extends TestCase {
 
         $this->actingAs($this->user('student'));
         $page = $this->get(route('facilities.show', $facility).'?date=2026-12-07')->assertOk()
-            ->assertSee('Booked')->assertSee('Maintenance');
+            ->assertSee('Booked')->assertSee('Maintenance')
+            ->assertSee('Today')->assertSee('Tomorrow')->assertSee('aria-current="date"', false);
         $page->assertDontSee('from=2026-12-07T09')->assertDontSee('from=2026-12-07T10');
         $page->assertSee('from=2026-12-07T11');
 
@@ -188,6 +189,25 @@ class FacilityManagementTest extends TestCase {
         $this->assertDatabaseHas('bookings', [
             'facility_id' => $facility->id, 'starts_at' => '2026-12-07 03:00:00', 'ends_at' => '2026-12-07 04:00:00',
         ]);
+    }
+
+    public function test_booking_table_sorts_and_filters_the_requesters_bookings(): void {
+        $facility = $this->facility();
+        $student = $this->user('student');
+        [$start, $end] = $this->times();
+        $next = $this->booking($facility, ['user_id' => $student->id]);
+        $history = $this->booking($facility, [
+            'user_id' => $student->id, 'status' => 'cancelled', 'starts_at' => $end, 'ends_at' => $end->copy()->addHour(),
+        ]);
+        $other = $this->booking($this->facility(['name' => 'Another student’s venue']), [
+            'starts_at' => $start->copy()->subHour(), 'ends_at' => $start,
+        ]);
+
+        $this->actingAs($student)->get(route('bookings.mine'))->assertOk()
+            ->assertSeeInOrder(['#'.$next->id, '#'.$history->id])
+            ->assertSee('>Cancel</button>', false)->assertDontSee('<td>#'.$other->id.'</td>', false);
+        $this->get(route('bookings.mine', ['status' => 'cancelled']))->assertOk()
+            ->assertSee('#'.$history->id)->assertDontSee('#'.$next->id)->assertDontSee('>Cancel</button>', false);
     }
 
     public function test_bookings_can_be_two_hours_but_no_longer(): void {

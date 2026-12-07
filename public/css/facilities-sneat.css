@@ -184,3 +184,13 @@ body { background: #f1f5f9; color: var(--ink); font-family: "Public Sans", syste
     aspect-ratio: 16 / 9;
     border-radius: .5rem;
 }
+
+.booking-date-strip {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr));
+    gap: .5rem;
+}
+
+.booking-date-strip .btn {
+    padding: .45rem .35rem;
+}
