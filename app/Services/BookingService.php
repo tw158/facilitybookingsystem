@@ -7,6 +7,10 @@ use Illuminate\Validation\ValidationException;
 final class BookingService {
     public function create(User $user, array $data): Booking {
         [$from,$to] = FacilityInput::range(['from'=>$data['starts_at'],'to'=>$data['ends_at']]);
+        if ($from->diffInSeconds($to) > 7200) {
+            throw ValidationException::withMessages(['ends_at' => 'A booking can be at most 2 hours.']);
+        }
+
         return DB::transaction(function () use ($user,$data,$from,$to) {
             // Serialize booking, maintenance and archive writes with the same facility row lock.
             $facility = Facility::whereKey($data['facility_id'])->lockForUpdate()->first();
@@ -16,7 +20,7 @@ final class BookingService {
             if ($availability->blockingBookings($facility->id,$from,$to)->lockForUpdate()->exists())
                 throw ValidationException::withMessages(['starts_at'=>'This facility is already requested for the selected time.']);
             return Booking::create(['user_id'=>$user->id,'facility_id'=>$facility->id,'starts_at'=>$from,
-                'ends_at'=>$to,'purpose'=>$data['purpose'],'status'=>'pending']);
+                'ends_at'=>$to,'purpose'=>$data['purpose'] ?? '','status'=>'pending']);
         },3);
     }
     public function cancel(Booking $booking, User $user): Booking {

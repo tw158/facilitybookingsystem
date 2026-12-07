@@ -40,6 +40,33 @@ class FacilityManagementTest extends TestCase {
         $this->post('/admin/facilities',$this->data(['capacity'=>0,'name'=>'','is_active'=>'wrong']))->assertSessionHasErrors(['name','capacity','is_active']);
         $this->post('/admin/facilities',$this->data())->assertSessionHasErrors('name');
     }
+    public function test_admin_can_replace_a_photo_and_students_can_view_it(): void {
+        \Illuminate\Support\Facades\Storage::fake('local');
+        $disk = \Illuminate\Support\Facades\Storage::disk('local');
+        $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jF9sAAAAASUVORK5CYII=');
+        $photo = static fn () => \Illuminate\Http\UploadedFile::fake()->createWithContent('venue.png', $png);
+
+        $this->actingAs($this->user())->post('/admin/facilities', $this->data(['photo' => $photo()]))
+            ->assertSessionHasNoErrors();
+        $facility = Facility::firstOrFail();
+        $firstPath = $facility->photo_path;
+        $disk->assertExists($firstPath);
+
+        $url = '/admin/facilities/'.$facility->id;
+        $this->post($url, $this->data(['_method' => 'PATCH']))->assertSessionHasNoErrors();
+        $this->assertSame($firstPath, $facility->fresh()->photo_path);
+        $this->post($url, $this->data(['_method' => 'PATCH', 'photo' => $photo()]))
+            ->assertSessionHasNoErrors();
+        $disk->assertMissing($firstPath);
+        $disk->assertExists($facility->fresh()->photo_path);
+
+        $photoUrl = route('facilities.photo', $facility);
+        $this->actingAs($this->user('student'))->get('/facilities')->assertOk()->assertSee($photoUrl);
+        $this->get(route('facilities.show', $facility))->assertOk()->assertSee($photoUrl);
+        $this->get($photoUrl)->assertOk()->assertHeader('Content-Type', 'image/png');
+        $this->post($url, $this->data(['_method' => 'PATCH', 'photo' => $photo()]))->assertForbidden();
+    }
+
     public function test_permissions_for_all_roles_and_guests(): void {
         $f=$this->facility(); [$from,$to]=$this->times();
         $this->get('/facilities')->assertRedirect('/login');
@@ -127,11 +154,58 @@ class FacilityManagementTest extends TestCase {
         $this->facility(['name'=>'Wrong Room','type'=>'Sports facility','capacity'=>5,'location'=>'Block A']);
         $this->actingAs($this->user('student'))->get('/facilities?search=Meeting&type=Meeting+room&location=Block+C&min_capacity=15')
             ->assertOk()->assertSee($f->name)->assertDontSee('Wrong Room')->assertDontSee('Hidden Room');
-        $this->get('/facilities/'.$f->id)->assertOk()->assertSee($f->description)->assertSee('Continue to booking');
+        $this->get('/facilities/'.$f->id)->assertOk()->assertSee($f->description)->assertSee('Choose a time slot');
         for($i=0;$i<14;$i++) $this->facility(['name'=>'Paged '.$i]);
         $this->get('/facilities?search=Paged')->assertOk()->assertSee('search=Paged',false)->assertSee('page=2',false);
         $this->get('/facilities?min_capacity=-1')->assertSessionHasErrors('min_capacity');
     }
+    public function test_daily_slots_block_reservations_and_maintenance_and_book_in_malaysia_time(): void {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-07 00:00:00 UTC'));
+        $facility = $this->facility();
+        $this->booking($facility, ['starts_at' => '2026-12-07 01:30:00', 'ends_at' => '2026-12-07 02:00:00']);
+        $facility->maintenancePeriods()->create([
+            'starts_at' => '2026-12-07 02:00:00', 'ends_at' => '2026-12-07 03:00:00', 'reason' => 'Repairs',
+        ]);
+
+        $this->actingAs($this->user('student'));
+        $page = $this->get(route('facilities.show', $facility).'?date=2026-12-07')->assertOk()
+            ->assertSee('Booked')->assertSee('Maintenance');
+        $page->assertDontSee('from=2026-12-07T09')->assertDontSee('from=2026-12-07T10');
+        $page->assertSee('from=2026-12-07T11');
+
+        $link = route('bookings.mine', ['facility_id' => $facility->id, 'from' => '2026-12-07T11:00', 'to' => '2026-12-07T12:00']);
+        $this->get($link)->assertOk()
+            ->assertSee($facility->name.' ('.$facility->location.')')
+            ->assertSee('07 Dec 2026, 11:00 AM')->assertSee('07 Dec 2026, 12:00 PM')
+            ->assertSee('type="hidden" name="starts_at" value="2026-12-07T11:00"', false)
+            ->assertDontSee('id="facility_id"', false)->assertDontSee('type="datetime-local"', false)
+            ->assertDontSee('name="purpose"', false);
+        $this->get(route('bookings.mine'))->assertOk()->assertSee('id="facility_id"', false);
+        $this->post(route('bookings.store'), [
+            'facility_id' => $facility->id, 'starts_at' => '2026-12-07T11:00', 'ends_at' => '2026-12-07T12:00',
+            'malaysia_time' => '1',
+        ])->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('bookings', [
+            'facility_id' => $facility->id, 'starts_at' => '2026-12-07 03:00:00', 'ends_at' => '2026-12-07 04:00:00',
+        ]);
+    }
+
+    public function test_bookings_can_be_two_hours_but_no_longer(): void {
+        $facility = $this->facility();
+        [$start, $end] = $this->times();
+        $payload = ['facility_id' => $facility->id, 'starts_at' => $start->toIso8601String()];
+
+        $this->actingAs($this->user('student'))->post(route('bookings.store'), $payload + [
+            'ends_at' => $end->copy()->addMinute()->toIso8601String(),
+        ])->assertSessionHasErrors('ends_at');
+        $this->assertDatabaseCount('bookings', 0);
+
+        $this->post(route('bookings.store'), $payload + [
+            'ends_at' => $end->toIso8601String(),
+        ])->assertSessionHasNoErrors();
+        $this->assertDatabaseCount('bookings', 1);
+    }
+
     public function test_availability_consumes_schedule_and_fails_closed(): void {
         $f=$this->facility(); [$from,$to]=$this->times();
         $this->emptySchedule();

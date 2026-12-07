@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class Facility extends Model {
     use SoftDeletes;
     public const TYPES = ['Discussion room','Seminar room','Meeting room','Sports facility'];
-    protected $fillable = ['name','type','capacity','location','description','is_active','archive_reason','archived_by'];
+    protected $fillable = ['name','type','capacity','location','description','photo_path','is_active','archive_reason','archived_by'];
     protected function casts(): array { return ['is_active'=>'boolean']; }
     public function bookings(): HasMany { return $this->hasMany(Booking::class); }
     public function maintenancePeriods(): HasMany { return $this->hasMany(FacilityMaintenancePeriod::class); }

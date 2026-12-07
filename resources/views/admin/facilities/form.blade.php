@@ -16,6 +16,16 @@
 <div class="col-md-6"><label class="form-label" for="{{ $modalId }}-is_active">Status <span aria-hidden="true">*</span></label><select name="is_active" id="{{ $modalId }}-is_active" class="form-select" required>
 @php($active = $replay ? old('is_active') : ($facility?->is_active ?? true))
 <option value="1" @selected((string)$active==='1')>Active</option><option value="0" @selected((string)$active==='0')>Inactive</option></select></div>
+<div class="col-12">
+    <label class="form-label" for="{{ $modalId }}-photo">{{ $facility?->photo_path ? 'Replace venue photo' : 'Venue photo' }}</label>
+    @if($facility?->photo_path)
+        <img class="facility-photo-preview d-block mb-2" src="{{ route('facilities.photo',$facility) }}" alt="{{ $facility->name }}" loading="lazy">
+    @endif
+    <input id="{{ $modalId }}-photo" name="photo" type="file" accept="image/jpeg,image/png,image/webp"
+        class="form-control @if($replay && $errors->has('photo')) is-invalid @endif" aria-describedby="{{ $modalId }}-photo-help">
+    <div id="{{ $modalId }}-photo-help" class="form-text">Optional. JPG, PNG or WebP, up to 2 MB.</div>
+    @if($replay) @error('photo')<div class="invalid-feedback">{{ $message }}</div>@enderror @endif
+</div>
 <div class="col-12"><label class="form-label" for="{{ $modalId }}-description">Description</label><textarea id="{{ $modalId }}-description" name="description" maxlength="2000" rows="3" class="form-control @if($replay && $errors->has('description')) is-invalid @endif">{{ $replay ? old('description') : $facility?->description }}</textarea>
 @if($replay) @error('description')<div class="invalid-feedback">{{ $message }}</div>@enderror @endif</div>
 </div>

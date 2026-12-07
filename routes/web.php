@@ -29,6 +29,7 @@ Route::middleware(['auth', EnsureActiveAccount::class, 'auth.session'])->group(f
     Route::middleware('can:browse-facilities')->group(function () {
         Route::get('/facilities', [\App\Http\Controllers\FacilityBrowseController::class,'index'])->name('facilities.index');
         Route::get('/facilities/{facility}', [\App\Http\Controllers\FacilityBrowseController::class,'show'])->name('facilities.show');
+        Route::get('/facilities/{facility}/photo', [\App\Http\Controllers\FacilityBrowseController::class,'photo'])->name('facilities.photo');
     });
     Route::prefix('admin/facilities')->name('admin.facilities.')->middleware('can:manage-facilities')->group(function () {
         Route::get('/{facility}/edit', [FacilityController::class,'edit'])->name('edit');

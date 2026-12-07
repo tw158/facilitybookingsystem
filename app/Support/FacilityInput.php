@@ -4,6 +4,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 class FacilityInput {
+    public const VENUE_TIMEZONE = 'Asia/Kuala_Lumpur';
     public static function filters(array $input): array {
         return Validator::make($input,['search'=>'nullable|string|max:120','type'=>'nullable|string|max:80',
             'location'=>'nullable|string|max:120','min_capacity'=>'nullable|integer|min:1|max:10000',

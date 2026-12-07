@@ -2,13 +2,68 @@
 @section('title',$facility->name)
 @section('content')
 <a href="{{ route('facilities.index') }}" class="small">← Browse facilities</a>
-<div class="card card-body mt-3 mb-4"><div class="d-flex flex-wrap justify-content-between gap-3"><div><span class="section-label">Facility details</span><h1 class="h3 mb-2">{{ $facility->name }}</h1><div class="facility-meta"><span><i class="bx bx-category" aria-hidden="true"></i>{{ $facility->type }}</span><span><i class="bx bx-map" aria-hidden="true"></i>{{ $facility->location }}</span><span><i class="bx bx-group" aria-hidden="true"></i>{{ $facility->capacity }} people</span></div></div><span class="badge align-self-start {{ $facility->is_active ? 'bg-label-success' : 'bg-label-warning' }}">{{ $facility->is_active ? 'Active' : 'Inactive' }}</span></div>
-<hr><p class="mb-0" style="white-space:pre-wrap">{{ $facility->description ?: 'No description available.' }}</p></div>
-<div class="card card-body"><div class="d-flex gap-3 align-items-start mb-3"><span class="soft-icon"><i class="bx bx-calendar-check" aria-hidden="true"></i></span><div><h2 class="h5 mb-1">Check availability</h2><p class="text-muted mb-0">Times are shown in {{ config('app.timezone') }}. Checking does not reserve the facility.</p></div></div>
-<form method="GET" class="row g-3"><div class="col-md-5"><label for="from" class="form-label">Start <span aria-hidden="true">*</span></label><input id="from" name="from" type="datetime-local" required class="form-control" value="{{ request('from') }}"></div><div class="col-md-5"><label for="to" class="form-label">End <span aria-hidden="true">*</span></label><input id="to" name="to" type="datetime-local" required class="form-control" value="{{ request('to') }}"></div><div class="col-md-2 d-flex align-items-end"><button class="btn btn-primary w-100">Check</button></div></form>
-@if($availability)<div class="alert {{ $availability['available'] ? 'alert-success' : 'alert-warning' }} mt-3 mb-0" role="status"><strong>{{ $availability['available'] ? 'Available' : 'Unavailable' }}</strong>: {{ $availability['reason'] }}</div>
-@if(count($availability['schedule']))<h3 class="h6 mt-4">Overlapping reservations</h3><ul class="mb-0">@foreach($availability['schedule'] as $slot)<li>{{ \Carbon\Carbon::parse($slot['startTime'])->setTimezone(config('app.timezone'))->format('d M Y H:i') }} – {{ \Carbon\Carbon::parse($slot['endTime'])->setTimezone(config('app.timezone'))->format('d M Y H:i') }} ({{ $slot['bookingStatus'] }})</li>@endforeach</ul>@endif
+<div class="card mt-3 mb-4 @if($facility->photo_path) facility-detail-with-photo @endif">
+@if($facility->photo_path)
+    <div class="facility-detail-media">
+        <img class="facility-detail-photo" src="{{ route('facilities.photo',$facility) }}" alt="{{ $facility->name }}">
+    </div>
 @endif
-@can('view-own-bookings') @if($facility->is_active && (!$availability || $availability['available']))<a class="btn btn-primary mt-4 align-self-start" href="{{ route('bookings.mine',['facility_id'=>$facility->id,'from'=>request('from'),'to'=>request('to')]) }}">Continue to booking</a>@endif @endcan
-</div>
+<div class="card-body"><div class="d-flex flex-wrap justify-content-between gap-3"><div><span class="section-label">Facility details</span><h1 class="h3 mb-2">{{ $facility->name }}</h1><div class="facility-meta"><span><i class="bx bx-category" aria-hidden="true"></i>{{ $facility->type }}</span><span><i class="bx bx-map" aria-hidden="true"></i>{{ $facility->location }}</span><span><i class="bx bx-group" aria-hidden="true"></i>{{ $facility->capacity }} people</span></div></div><span class="badge align-self-start {{ $facility->is_active ? 'bg-label-success' : 'bg-label-warning' }}">{{ $facility->is_active ? 'Active' : 'Inactive' }}</span></div>
+<hr><p class="mb-0" style="white-space:pre-wrap">{{ $facility->description ?: 'No description available.' }}</p></div></div>
+<section class="card card-body" aria-labelledby="slot-heading">
+    <div class="d-flex gap-3 align-items-start mb-3">
+        <span class="soft-icon"><i class="bx bx-calendar-check" aria-hidden="true"></i></span>
+        <div>
+            <h2 class="h5 mb-1" id="slot-heading">Choose a time slot</h2>
+            <p class="text-muted mb-0">Select one slot or two consecutive slots · Malaysia time</p>
+        </div>
+    </div>
+    @if(!$facility->is_active)
+        <p class="mb-0 text-muted">This venue is currently inactive.</p>
+    @else
+        <form method="GET" action="{{ route('facilities.show', $facility) }}" class="row g-2 align-items-end mb-4">
+            <div class="col-sm-auto">
+                <label for="slot-date" class="form-label">Date</label>
+                <input id="slot-date" type="date" name="date" class="form-control" required data-slot-date
+                    value="{{ $date }}" min="{{ $today->toDateString() }}" max="{{ $latest->toDateString() }}">
+            </div>
+            <div class="col-sm-auto"><button type="submit" class="btn btn-outline-primary">Show times</button></div>
+        </form>
+
+        <h3 class="h6 mb-3">{{ $slots[0]['start']->format('l, j F Y') }}</h3>
+        <div data-slot-picker>
+            <div class="row row-cols-2 row-cols-sm-3 row-cols-xl-4 g-2">
+                @foreach($slots as $slot)
+                    @php($label = $slot['start']->format('g:i A').' – '.$slot['end']->format('g:i A'))
+                    <div class="col">
+                        @if(auth()->user()->can('view-own-bookings') && $slot['status'] === 'Available')
+                            <a class="btn btn-outline-primary d-block text-start h-100" data-booking-slot
+                                data-start="{{ $slot['start']->format('Y-m-d\TH:i') }}"
+                                data-end="{{ $slot['end']->format('Y-m-d\TH:i') }}"
+                                href="{{ route('bookings.mine', [
+                                    'facility_id' => $facility->id,
+                                    'from' => $slot['start']->format('Y-m-d\\TH:i'),
+                                    'to' => $slot['end']->format('Y-m-d\\TH:i'),
+                                ]) }}#new-request">
+                                <span class="d-block fw-semibold">{{ $label }}</span>
+                                <small data-slot-state>Available</small>
+                            </a>
+                        @else
+                            <div class="bg-light rounded border p-2 h-100 text-body-secondary">
+                                <span class="d-block fw-semibold">{{ $label }}</span>
+                                <small>{{ $slot['status'] }}</small>
+                            </div>
+                        @endif
+                    </div>
+                @endforeach
+            </div>
+            @can('view-own-bookings')
+                <div class="mt-3" data-slot-actions hidden>
+                    <p class="small text-muted mb-2" data-slot-message role="status">Select up to two consecutive slots.</p>
+                    <button class="btn btn-primary" type="button" data-slot-continue disabled>Continue to booking</button>
+                </div>
+            @endcan
+        </div>
+    @endif
+</section>
 @endsection
