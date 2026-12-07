@@ -1,4 +1,5 @@
 <?php
+// Facility Management module owner: Tow Jia Wei (25WMR09870).
 namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Facility;
@@ -13,7 +14,7 @@ class FacilityController extends Controller {
     public function index(Request $r) {
         $filters = FacilityInput::filters($r->query());
         $status = $r->validate(['status'=>'nullable|in:active,inactive,archived'])['status'] ?? '';
-        $query = $status === 'archived' ? Facility::onlyTrashed()->with('archivedBy') : Facility::query();
+        $query = ($status === 'archived' ? Facility::onlyTrashed()->with('archivedBy') : Facility::query())->with('closures');
         if (in_array($status,['active','inactive'])) $query->where('is_active',$status==='active');
         return view('admin.facilities.index',['facilities'=>$query->filtered($filters)->orderBy('name')->paginate(12)->withQueryString(),
             'counts'=>['total'=>Facility::withTrashed()->count(),'active'=>Facility::where('is_active',true)->count(),
@@ -44,11 +45,34 @@ class FacilityController extends Controller {
             $previousPhoto = DB::transaction(function () use ($facility, $data, $photo) {
                 $locked = Facility::whereKey($facility->id)->lockForUpdate()->firstOrFail();
                 if (isset($data['unit_count']) && $data['unit_count'] < $locked->unit_count
-                    && $locked->bookings()->whereIn('status', ['pending', 'approved'])
-                        ->where('ends_at', '>', now())->where('unit_number', '>', $data['unit_count'])->exists()) {
+                    && ($locked->bookings()->where('unit_number', '>', $data['unit_count'])->exists()
+                        || $locked->closures()->where('unit_number', '>', $data['unit_count'])->exists())) {
                     throw ValidationException::withMessages([
-                        'unit_count' => 'A court or room being removed still has an active reservation.',
+                        'unit_count' => 'A court or room being removed has booking or closure history.',
                     ]);
+                }
+                $days = $data['operating_days'] ?? $locked->operating_days;
+                $opens = $data['opening_time'] ?? $locked->opening_time;
+                $closes = $data['closing_time'] ?? $locked->closing_time;
+                $slot = $data['slot_minutes'] ?? $locked->slot_minutes;
+                if ($days && $opens && $closes && $slot) {
+                    $openMinute = ((int)substr($opens,0,2))*60+(int)substr($opens,3,2);
+                    $closeMinute = ((int)substr($closes,0,2))*60+(int)substr($closes,3,2);
+                    foreach ($locked->bookings()->whereIn('status',['pending','approved'])
+                        ->where('ends_at','>',now())->cursor() as $booking) {
+                        $start = $booking->starts_at->copy()->setTimezone(FacilityInput::VENUE_TIMEZONE);
+                        $end = $booking->ends_at->copy()->setTimezone(FacilityInput::VENUE_TIMEZONE);
+                        $startMinute = $start->hour*60+$start->minute;
+                        $endMinute = $end->hour*60+$end->minute;
+                        if ($start->toDateString() !== $end->toDateString()
+                            || !in_array($start->dayOfWeekIso,$days,true)
+                            || $startMinute < $openMinute || $endMinute > $closeMinute
+                            || ($startMinute-$openMinute) % $slot !== 0
+                            || ($endMinute-$startMinute) % $slot !== 0) {
+                            throw ValidationException::withMessages(['opening_time'=>
+                                'Existing pending or approved bookings fall outside these opening hours or slots.']);
+                        }
+                    }
                 }
 
                 $previousPhoto = $locked->photo_path;
@@ -94,10 +118,29 @@ class FacilityController extends Controller {
     }
 
     private function input(Request $r, ?int $id = null): array {
-        return $r->validate(['name'=>['required','string','min:2','max:120',Rule::unique('facilities','name')->ignore($id)],
+        $data = $r->validate(['name'=>['required','string','min:2','max:120',Rule::unique('facilities','name')->ignore($id)],
             'type'=>['required',Rule::in(Facility::TYPES)],'capacity'=>'required|integer|min:1|max:10000','location'=>'required|string|min:2|max:120',
+            'sport_type'=>['nullable',Rule::requiredIf($r->input('type') === 'Sports facility'),Rule::in(Facility::SPORT_TYPES)],
             'unit_count'=>'sometimes|required|integer|min:1|max:100',
             'description'=>'nullable|string|max:2000','is_active'=>'required|boolean',
+            'operating_days'=>'required_with:operating_days_present|array|min:1',
+            'operating_days.*'=>'integer|between:1,7',
+            'opening_time'=>'nullable|required_with:closing_time|date_format:H:i',
+            'closing_time'=>'nullable|required_with:opening_time|date_format:H:i|after:opening_time',
+            'slot_minutes'=>'nullable|integer|in:30,60',
+            'amenities'=>'nullable|string|max:2000','booking_rules'=>'nullable|string|max:2000',
             'photo'=>['nullable','image','mimes:jpg,jpeg,png,webp','max:2048']]);
+        if (isset($data['operating_days'])) $data['operating_days'] = array_values(array_unique(array_map('intval', $data['operating_days'])));
+        if (isset($data['opening_time'], $data['closing_time'], $data['slot_minutes'])) {
+            $minutes = static fn ($time) => ((int) substr($time, 0, 2)) * 60 + (int) substr($time, 3, 2);
+            if ($minutes($data['closing_time']) - $minutes($data['opening_time']) < (int) $data['slot_minutes']) {
+                throw ValidationException::withMessages(['closing_time' => 'Opening hours must include at least one complete booking slot.']);
+            }
+        }
+        $data['sport_type'] = $data['type'] === 'Sports facility' ? ($data['sport_type'] ?? null) : null;
+        if ($data['type'] === 'Individual study room' && $data['capacity'] !== 1) {
+            throw ValidationException::withMessages(['capacity' => 'An individual study room has capacity for one person per unit.']);
+        }
+        return $data;
     }
 }

@@ -1,4 +1,19 @@
 document.addEventListener('DOMContentLoaded', () => {
+  document.querySelectorAll('form').forEach(form => {
+    const type = form.querySelector('select[name="type"]');
+    const sportField = form.querySelector('[data-sport-field]');
+    const sport = sportField?.querySelector('select[name="sport_type"]');
+    if (!type || !sportField || !sport) return;
+    const updateSport = () => {
+      const enabled = type.value === 'Sports facility';
+      sportField.hidden = !enabled;
+      sport.disabled = !enabled;
+      sport.required = enabled && form.method.toLowerCase() !== 'get';
+      if (!enabled) sport.value = '';
+    };
+    type.addEventListener('change', updateSport);
+    updateSport();
+  });
   // Keep fixed Bootstrap dialogs outside the animated page container.
   document.querySelectorAll('.modal[id^="facility-"], .modal[id^="maintenance-"]')
     .forEach(modal => document.body.appendChild(modal));
@@ -7,12 +22,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const element = document.getElementById(modalId);
     if (element) window.bootstrap.Modal.getOrCreateInstance(element).show();
   }
-  document.querySelectorAll('[data-slot-date]').forEach(input => {
-    input.addEventListener('change', () => {
-      if (input.value && input.checkValidity()) input.form.requestSubmit();
-    });
-  });
+  function initializeSlotPickers() {
   document.querySelectorAll('[data-slot-picker]').forEach(picker => {
+    if (picker.dataset.slotPickerReady === 'true') return;
+    picker.dataset.slotPickerReady = 'true';
     const slots = [...picker.querySelectorAll('[data-booking-slot]')];
     if (!slots.length) return;
 
@@ -21,6 +34,17 @@ document.addEventListener('DOMContentLoaded', () => {
     const continueButton = picker.querySelector('[data-slot-continue]');
     const selected = new Set();
     actions.hidden = false;
+    picker.resetSelection = () => {
+      selected.clear();
+      slots.forEach(option => {
+        option.setAttribute('aria-pressed', 'false');
+        option.classList.remove('btn-primary');
+        option.classList.add('btn-outline-primary');
+        option.querySelector('[data-slot-state]').textContent = 'Available';
+      });
+      continueButton.disabled = true;
+      message.textContent = 'Select up to two consecutive slots.';
+    };
 
     function selectSlot(slot) {
       if (selected.has(slot)) {
@@ -46,8 +70,12 @@ document.addEventListener('DOMContentLoaded', () => {
         option.querySelector('[data-slot-state]').textContent = pressed ? 'Selected' : 'Available';
       });
       continueButton.disabled = selected.size === 0;
+      const selectedMinutes = [...selected].reduce((total, option) =>
+        total + (new Date(option.dataset.end) - new Date(option.dataset.start)) / 60000, 0);
       message.textContent = selected.size
-        ? `${selected.size} ${selected.size === 1 ? 'hour' : 'hours'} selected.`
+        ? selectedMinutes % 60 === 0
+          ? `${selectedMinutes / 60} ${selectedMinutes === 60 ? 'hour' : 'hours'} selected.`
+          : `${selectedMinutes} minutes selected.`
         : 'Select up to two consecutive slots.';
     }
 
@@ -75,6 +103,86 @@ document.addEventListener('DOMContentLoaded', () => {
       window.location.assign(url.href);
     });
   });
+  }
+  initializeSlotPickers();
+
+  const slotSections = document.querySelectorAll('[data-slot-section]');
+  if (slotSections.length) {
+    let refreshCount = 0;
+    let pendingPanel = null;
+    const panel = name => document.querySelector(`[data-slot-panel="${name}"]`);
+    const toggle = name => document.querySelector(`[data-slot-toggle="${name}"]`);
+    const setOpen = (name, open) => {
+      const target = panel(name);
+      if (!target) return;
+      if (!open && pendingPanel === name) refreshCount++;
+      target.hidden = !open;
+      toggle(name)?.setAttribute('aria-expanded', String(open));
+      if (!open && name === 'booking') target.querySelector('[data-slot-picker]')?.resetSelection?.();
+    };
+    const showError = name => {
+      const target = panel(name);
+      if (!target) return;
+      target.innerHTML = '<div class="alert alert-danger mt-3" role="alert">Availability could not be refreshed. Please try again.</div>';
+    };
+    async function refreshSlots(url, name) {
+      const destination = new URL(url, window.location.href);
+      destination.hash = '';
+      const request = ++refreshCount;
+      pendingPanel = name;
+      const response = await fetch(destination.href, {
+        credentials: 'same-origin', cache: 'no-store',
+        headers: { 'Accept': 'text/html', 'X-Requested-With': 'XMLHttpRequest' }
+      });
+      if (!response.ok || response.redirected) throw new Error('Availability request failed');
+      const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+      const freshAvailability = page.querySelector('[data-slot-panel="availability"]');
+      const freshBooking = page.querySelector('[data-slot-panel="booking"]');
+      if (!freshAvailability || (panel('booking') && !freshBooking)) throw new Error('Availability response incomplete');
+      if (request !== refreshCount) return;
+      pendingPanel = null;
+      if (name !== 'booking') panel('availability').innerHTML = freshAvailability.innerHTML;
+      if (name !== 'availability' && freshBooking && panel('booking')) {
+        panel('booking').innerHTML = freshBooking.innerHTML;
+      }
+      initializeSlotPickers();
+      if (name) setOpen(name, true);
+      window.history.replaceState(null, '', destination.href);
+    }
+    slotSections.forEach(section => {
+      const name = section.dataset.slotSection;
+      section.querySelector('[data-slot-toggle]')?.addEventListener('click', async () => {
+        const button = toggle(name);
+        button.disabled = true;
+        try { await refreshSlots(window.location.href, name); }
+        catch { showError(name); setOpen(name, true); }
+        finally { button.disabled = false; }
+      });
+      section.addEventListener('click', event => {
+        const closeButton = event.target.closest('[data-slot-close]');
+        if (closeButton) { setOpen(name, false); return; }
+        const unitLink = event.target.closest('[data-slot-unit]');
+        if (unitLink) {
+          event.preventDefault();
+          refreshSlots(unitLink.href, null).catch(() => showError(name));
+        }
+      });
+      section.addEventListener('submit', event => {
+        const form = event.target.closest('[data-slot-filter]');
+        if (!form) return;
+        event.preventDefault();
+        if (!form.reportValidity()) return;
+        const url = new URL(form.action);
+        new FormData(form).forEach((value, key) => url.searchParams.set(key, value));
+        refreshSlots(url.href, null).catch(() => showError(name));
+      });
+      section.addEventListener('change', event => {
+        if (event.target.matches('[data-slot-date]') && event.target.value && event.target.checkValidity()) {
+          event.target.form.requestSubmit();
+        }
+      });
+    });
+  }
   document.querySelectorAll('form[data-submit-once]').forEach(form => {
     form.querySelectorAll('.is-invalid').forEach(field => {
       const clearError = () => field.classList.remove('is-invalid');

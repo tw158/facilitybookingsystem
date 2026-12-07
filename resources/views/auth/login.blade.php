@@ -13,7 +13,7 @@
                 @error('email') aria-invalid="true" @enderror>
         </div>
         <div class="mb-4">
-            <label class="form-label" for="password">Password</label>
+            <div class="d-flex justify-content-between align-items-center gap-2"><label class="form-label" for="password">Password</label><a class="small" href="{{ route('password.request') }}">Forgot Password?</a></div>
             <div class="input-group input-group-merge">
                 <input @class(['form-control', 'is-invalid' => $errors->has('password')]) id="password" name="password"
                     type="password" autocomplete="current-password" required @error('password') aria-invalid="true" @enderror>

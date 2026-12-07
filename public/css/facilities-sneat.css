@@ -110,8 +110,25 @@ body { background: #f1f5f9; color: var(--ink); font-family: "Public Sans", syste
 .modal-header { align-items: flex-start; }
 .modal-title { font-weight: 800; }
 .modal-footer { gap: .4rem; }
+/* The existing forms wrap modal header/body/footer. Restore Bootstrap's flex
+   scrolling contract so long Facility forms keep their actions on screen. */
+.modal-dialog-scrollable .modal-content > form {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    max-height: calc(100dvh - 2rem);
+}
+.modal-dialog-scrollable .modal-content > form > .modal-header,
+.modal-dialog-scrollable .modal-content > form > .modal-footer { flex: 0 0 auto; }
+.modal-dialog-scrollable .modal-content > form > .modal-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+}
+.modal-dialog-scrollable .modal-content > form > .modal-footer { flex-wrap: wrap; }
 .booking-form-card { position: relative; overflow: hidden; background: linear-gradient(135deg, #fff, #f5f8ff); }
-.booking-form-card::after { content: ""; width: 150px; height: 150px; position: absolute; right: -60px; top: -70px; border-radius: 50%; background: #dce8ff; opacity: .6; }
+.booking-form-card::after { content: ""; width: 150px; height: 150px; position: absolute; right: -60px; top: -70px; border-radius: 50%; background: #dce8ff; opacity: .6; pointer-events: none; }
 .booking-form-card form, .booking-form-card h2, .booking-form-card .section-label { position: relative; z-index: 1; }
 .notification-panel { border-left: 4px solid #38a169; background: linear-gradient(90deg, #f1fff8, #fff); }
 .notification-panel li::marker { color: #38a169; }

@@ -2,6 +2,8 @@
 namespace App\Providers;
 
 use App\Models\User;
+use App\Services\BookingSchedule;
+use App\Services\FacilityBookingClient;
 use App\Services\Permissions\RoleAccess;
 use App\Support\InterfaceResponse;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -15,7 +17,7 @@ class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        //
+        $this->app->bind(BookingSchedule::class, FacilityBookingClient::class);
     }
 
     public function boot(): void

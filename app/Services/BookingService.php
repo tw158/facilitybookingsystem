@@ -14,9 +14,8 @@ final class BookingService {
         return DB::transaction(function () use ($user,$data,$from,$to) {
             // Serialize booking, maintenance and archive writes with the same facility row lock.
             $facility = Facility::whereKey($data['facility_id'])->lockForUpdate()->first();
+            if (!$facility) throw ValidationException::withMessages(['facility_id'=>'Facility not found or archived.']);
             $availability = app(FacilityAvailabilityService::class);
-            if ($reason = $availability->localReason($facility,$from,$to))
-                throw ValidationException::withMessages(['facility_id'=>$reason]);
             $unit = isset($data['unit_number']) ? (int) $data['unit_number'] : null;
             if (($unit === null && $facility->requiresUnitSelection()) || ($unit !== null && ($unit < 1 || $unit > $facility->unit_count))) {
                 throw ValidationException::withMessages([
@@ -25,7 +24,11 @@ final class BookingService {
             }
 
             $unit ??= 1;
-            if ($availability->blockingBookings($facility->id, $from, $to)->where('unit_number', $unit)->lockForUpdate()->exists()) {
+            if ($reason = $availability->localReason($facility,$from,$to,$unit))
+                throw ValidationException::withMessages(['facility_id'=>$reason]);
+            if ($availability->blockingBookings($facility->id, $from, $to)
+                ->where(fn ($q) => $q->where('unit_number', $unit)->orWhereNull('unit_number'))
+                ->lockForUpdate()->exists()) {
                 throw ValidationException::withMessages([
                     'starts_at' => 'This '.strtolower($facility->unitLabel()).' is already requested for the selected time.',
                 ]);

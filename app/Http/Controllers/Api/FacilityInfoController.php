@@ -1,4 +1,5 @@
 <?php
+// Facility Management module owner: Tow Jia Wei (25WMR09870).
 namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Facility;
@@ -18,13 +19,18 @@ class FacilityInfoController extends Controller {
     }
     public function availability(Request $r, Facility $facility, FacilityAvailabilityService $service) {
         [$from,$to] = FacilityInput::range($r->query());
-        $result = $service->check($facility,$from,$to);
+        $unit = $r->validate(['unitNumber'=>'nullable|integer|min:1|max:'.$facility->unit_count])['unitNumber'] ?? null;
+        $result = $service->check($facility,$from,$to,$unit ? (int)$unit : null);
         return InterfaceResponse::make($r,isset($result['service_error'])?'E':'S',isset($result['service_error'])?503:200,
             $result['reason'],['facilityId'=>$facility->id,'from'=>$from->toIso8601String(),'to'=>$to->toIso8601String(),
-                'available'=>$result['available'],'reason'=>$result['reason']]);
+                'unitNumber'=>$unit ? (int)$unit : null,'available'=>$result['available'],'reason'=>$result['reason']]);
     }
     private function record(Facility $f): array {
-        return ['facilityId'=>$f->id,'name'=>$f->name,'type'=>$f->type,'location'=>$f->location,
-            'capacity'=>$f->capacity,'unitCount'=>$f->unit_count,'unitLabel'=>$f->unitLabel(),'description'=>$f->description,'active'=>$f->is_active];
+        return ['facilityId'=>$f->id,'name'=>$f->name,'type'=>$f->type,'sportType'=>$f->sport_type,'location'=>$f->location,
+            'capacity'=>$f->capacity,'unitCount'=>$f->unit_count,'unitLabel'=>$f->unitLabel(),
+            'requiresUnitSelection'=>$f->requiresUnitSelection(),'description'=>$f->description,'active'=>$f->is_active,
+            'operatingDays'=>$f->operating_days ?? range(1,7),'openingTime'=>$f->opening_time ?? '09:00:00',
+            'closingTime'=>$f->closing_time ?? '18:00:00','slotMinutes'=>$f->slot_minutes ?? 60,
+            'amenities'=>$f->amenities,'bookingRules'=>$f->booking_rules];
     }
 }

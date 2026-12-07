@@ -1,4 +1,5 @@
 <?php
+// Facility Management module owner: Tow Jia Wei (25WMR09870).
 namespace App\Http\Controllers;
 use App\Models\Facility;
 use App\Services\FacilityAvailabilityService;
@@ -23,6 +24,10 @@ class FacilityBrowseController extends Controller {
     }
 
     public function show(Request $r, Facility $facility, FacilityAvailabilityService $service) {
+        $adminView = $r->routeIs('admin.facilities.show');
+        $detailRoute = $adminView ? 'admin.facilities.show' : 'facilities.show';
+        $returnRoute = $adminView ? 'admin.facilities.index' : 'facilities.index';
+        $photoRoute = $adminView ? 'admin.facilities.photo' : 'facilities.photo';
         $today = CarbonImmutable::today(FacilityInput::VENUE_TIMEZONE);
         $latest = $today->addDays(90);
         $filters = $r->validate([
@@ -41,13 +46,17 @@ class FacilityBrowseController extends Controller {
                 $availableTimesByUnit[$freeUnit]++;
             }
             if ($slot['status'] === 'Available' && !in_array($unit, $slot['free_units'], true)) {
-                $slot['status'] = 'Booked';
+                $slot['status'] = $slot['unit_states'][$unit] ?? 'Unavailable';
             }
         }
         unset($slot);
         $showTimes = !$requiresUnit || ($unit && $availableTimesByUnit[$unit] > 0);
+        $activeClosures = $facility->closures()->whereNull('reopened_at')->where('starts_at','<=',now())
+            ->where(fn ($query) => $query->whereNull('ends_at')->orWhere('ends_at','>',now()))
+            ->orderBy('unit_number')->get();
 
         return view('facilities.show', compact('facility', 'date', 'today', 'latest', 'slots',
-            'availableTimesByUnit', 'requiresUnit', 'unit', 'showTimes'));
+            'availableTimesByUnit', 'requiresUnit', 'unit', 'showTimes', 'activeClosures',
+            'adminView', 'detailRoute', 'returnRoute', 'photoRoute'));
     }
 }

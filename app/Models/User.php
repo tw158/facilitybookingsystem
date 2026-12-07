@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Notifications\PlainTextPasswordReset;
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -55,4 +56,9 @@ class User extends Authenticatable
         return $this->hasMany(Booking::class);
     }
     public function bookingNotifications(): HasMany { return $this->hasMany(BookingNotification::class); }
+
+    public function sendPasswordResetNotification($token): void
+    {
+        $this->notify(new PlainTextPasswordReset($token));
+    }
 }
