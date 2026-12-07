@@ -3,14 +3,14 @@
 <head>
     @include('layouts.sneat-head')
 </head>
-<body>
+<body class="portal-app">
     <div class="layout-wrapper layout-content-navbar">
         <div class="layout-container">
             <aside id="layout-menu" class="layout-menu menu-vertical menu bg-menu-theme" aria-label="Account navigation">
                 <div class="app-brand py-4 px-3 gap-2">
                     <a href="{{ route('dashboard') }}" class="app-brand-link gap-2">
-                        <span class="badge bg-label-primary p-2"><i class="bx bx-calendar fs-5" aria-hidden="true"></i></span>
-                        <span class="app-brand-text fw-bold">Facilities Booking</span>
+                        <span class="portal-mark"><i class="bx bx-buildings" aria-hidden="true"></i></span>
+                        <span class="portal-sidebar-label"><small>TAR UMT</small>Facilities Booking</span>
                     </a>
                     <button type="button" class="btn btn-icon btn-text-secondary ms-auto d-xl-none" data-menu-close aria-label="Close navigation">
                         <i class="bx bx-x fs-4" aria-hidden="true"></i>
@@ -46,6 +46,7 @@
                     <button type="button" class="btn btn-icon btn-text-secondary d-xl-none flex-shrink-0" data-menu-open aria-label="Open navigation" aria-controls="layout-menu" aria-expanded="false">
                         <i class="bx bx-menu fs-4" aria-hidden="true"></i>
                     </button>
+                    <span class="portal-account-label d-none d-sm-inline">Campus services</span>
                     <div class="dropdown ms-auto mw-100">
                         <button type="button" class="btn btn-text-secondary dropdown-toggle d-flex align-items-center gap-2 mw-100" data-bs-toggle="dropdown" aria-expanded="false">
                             <i class="bx bx-user fs-5 flex-shrink-0" aria-hidden="true"></i>

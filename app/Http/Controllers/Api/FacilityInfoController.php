@@ -25,6 +25,6 @@ class FacilityInfoController extends Controller {
     }
     private function record(Facility $f): array {
         return ['facilityId'=>$f->id,'name'=>$f->name,'type'=>$f->type,'location'=>$f->location,
-            'capacity'=>$f->capacity,'description'=>$f->description,'active'=>$f->is_active];
+            'capacity'=>$f->capacity,'unitCount'=>$f->unit_count,'unitLabel'=>$f->unitLabel(),'description'=>$f->description,'active'=>$f->is_active];
     }
 }

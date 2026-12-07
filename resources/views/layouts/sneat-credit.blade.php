@@ -1,1 +1,1 @@
-<small class="text-body-secondary">Design by RSD G3</a></small>
+<small class="text-body-secondary">Design by RSD G3</small>

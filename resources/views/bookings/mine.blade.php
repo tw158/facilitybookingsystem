@@ -6,7 +6,7 @@
     <div class="section-label"><i class="bx bx-plus-circle"></i> New request</div><h2 class="h5 mb-3">Reserve a facility</h2>
     <p>Times are shown in Malaysia time.
         @if($slot)
-            <a href="{{ route('facilities.show', ['facility' => $slot['facility'], 'date' => $slot['start']->toDateString()]) }}">Choose another time slot</a>.
+            <a href="{{ route('facilities.show', ['facility' => $slot['facility'], 'date' => $slot['start']->toDateString(), 'unit' => $slot['unit']]) }}">Choose another time slot</a>.
         @else
             <a href="{{ route('facilities.index') }}">Browse facilities and check availability</a>.
         @endif
@@ -15,10 +15,13 @@
         <input type="hidden" name="malaysia_time" value="1">
         @if($slot)
             <input type="hidden" name="facility_id" value="{{ $slot['facility']->id }}">
+            @if($slot['unit'])
+                <input type="hidden" name="unit_number" value="{{ $slot['unit'] }}">
+            @endif
             <input type="hidden" name="starts_at" value="{{ $slot['start']->format('Y-m-d\TH:i') }}">
             <input type="hidden" name="ends_at" value="{{ $slot['end']->format('Y-m-d\TH:i') }}">
             <dl class="col-12 row g-2 mb-0">
-                <div class="col-md-4"><dt>Facility</dt><dd class="mb-0">{{ $slot['facility']->name }} ({{ $slot['facility']->location }})</dd></div>
+                <div class="col-md-4"><dt>Facility</dt><dd class="mb-0">{{ $slot['facility']->name }}{{ $slot['unit'] ? ' · '.$slot['facility']->unitLabel().' '.$slot['unit'] : '' }} ({{ $slot['facility']->location }})</dd></div>
                 <div class="col-md-4"><dt>Start</dt><dd class="mb-0">{{ $slot['start']->format('d M Y, g:i A') }}</dd></div>
                 <div class="col-md-4"><dt>End</dt><dd class="mb-0">{{ $slot['end']->format('d M Y, g:i A') }}</dd></div>
             </dl>
@@ -37,6 +40,9 @@
     <form method="GET" action="{{ route('bookings.mine') }}#booking-list" class="row g-2 align-items-end mb-3">
         @if($slot)
             <input type="hidden" name="facility_id" value="{{ $slot['facility']->id }}">
+            @if($slot['unit'])
+                <input type="hidden" name="unit_number" value="{{ $slot['unit'] }}">
+            @endif
             <input type="hidden" name="from" value="{{ $slot['start']->format('Y-m-d\TH:i') }}">
             <input type="hidden" name="to" value="{{ $slot['end']->format('Y-m-d\TH:i') }}">
         @endif
@@ -55,7 +61,7 @@
         <div class="text-center py-4"><span class="soft-icon mx-auto mb-3"><i class="bx bx-calendar-x"></i></span><h2 class="h5 mb-2">{{ $status ? 'No bookings match this status' : 'No bookings yet' }}</h2><p class="text-body-secondary mb-0">{{ $status ? 'Select another status to see more bookings.' : 'Your upcoming reservations will appear here.' }}</p></div>
     @else
         <div class="table-responsive"><table class="table table-hover align-middle mb-0"><thead class="table-light"><tr><th scope="col">Booking ID</th><th scope="col">Facility</th><th scope="col">Start</th><th scope="col">End</th><th scope="col">Status</th><th scope="col"></th></tr></thead>
-        <tbody>@foreach($records as $record)<tr><td>#{{ $record->id }}</td><td class="fw-semibold">{{ $record->facility->name ?? 'Facility #'.$record->facility_id }}</td><td>{{ $record->starts_at->copy()->setTimezone(\App\Support\FacilityInput::VENUE_TIMEZONE)->format('d M Y H:i') }}</td><td>{{ $record->ends_at->copy()->setTimezone(\App\Support\FacilityInput::VENUE_TIMEZONE)->format('d M Y H:i') }}</td><td><span class="booking-status status-{{ $record->status }}">{{ ucfirst($record->status) }}</span></td><td>@if(in_array($record->status, ['pending', 'approved']) && $record->starts_at->isFuture())<form method="POST" action="{{ route('bookings.cancel', $record) }}">@csrf @method('PATCH')<button class="btn btn-sm btn-outline-danger">Cancel</button></form>@endif</td></tr>@endforeach</tbody></table></div>
+        <tbody>@foreach($records as $record)<tr><td>#{{ $record->id }}</td><td class="fw-semibold">{{ $record->facility->name ?? 'Facility #'.$record->facility_id }}<small class="d-block text-body-secondary">{{ $record->assignedUnitLabel() }}</small></td><td>{{ $record->starts_at->copy()->setTimezone(\App\Support\FacilityInput::VENUE_TIMEZONE)->format('d M Y H:i') }}</td><td>{{ $record->ends_at->copy()->setTimezone(\App\Support\FacilityInput::VENUE_TIMEZONE)->format('d M Y H:i') }}</td><td><span class="booking-status status-{{ $record->status }}">{{ ucfirst($record->status) }}</span></td><td>@if(in_array($record->status, ['pending', 'approved']) && $record->starts_at->isFuture())<form method="POST" action="{{ route('bookings.cancel', $record) }}">@csrf @method('PATCH')<button class="btn btn-sm btn-outline-danger">Cancel</button></form>@endif</td></tr>@endforeach</tbody></table></div>
     @endif
 </div>
 @endsection

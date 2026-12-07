@@ -9,8 +9,13 @@ use App\Models\Facility;
 
 class Booking extends Model
 {
-    protected $fillable = ['user_id', 'facility_id', 'starts_at', 'ends_at', 'purpose', 'status'];
-    protected function casts(): array { return ['starts_at' => 'datetime', 'ends_at' => 'datetime']; }
+    protected $fillable = ['user_id', 'facility_id', 'unit_number', 'starts_at', 'ends_at', 'purpose', 'status'];
+    protected $attributes = ['unit_number' => 1];
+    protected function casts(): array { return ['starts_at' => 'datetime', 'ends_at' => 'datetime', 'unit_number' => 'integer']; }
+    public function assignedUnitLabel(): string
+    {
+        return ($this->facility?->unitLabel() ?? 'Unit').' '.$this->unit_number;
+    }
     public function user(): BelongsTo { return $this->belongsTo(User::class); }
     public function facility(): BelongsTo { return $this->belongsTo(Facility::class)->withTrashed(); }
 }

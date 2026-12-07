@@ -6,6 +6,7 @@
                 <h3 class="h6 mb-1"><a class="stretched-link" href="{{ route($routeName) }}">{{ $label }}</a></h3>
                 <p class="small text-body-secondary mb-0">{{ $description }}</p>
             </div>
+            <i class="bx bx-right-arrow-alt dashboard-link-arrow" aria-hidden="true"></i>
         </div>
     </article>
 </div>

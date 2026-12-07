@@ -26,6 +26,7 @@ class FacilityBookingClient {
             foreach ($b['data'] as $record) {
                 if (!is_array($record) || ($record['facilityId'] ?? null) !== $facilityId
                     || !in_array($record['bookingStatus'] ?? '',['pending','approved'],true)
+                    || (array_key_exists('unitNumber', $record) && (!is_int($record['unitNumber']) || $record['unitNumber'] < 1))
                     || !is_string($record['startTime'] ?? null) || !is_string($record['endTime'] ?? null))
                     throw new RuntimeException('Invalid schedule record.');
                 $start = CarbonImmutable::parse($record['startTime']);

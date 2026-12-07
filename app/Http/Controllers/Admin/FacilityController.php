@@ -43,6 +43,14 @@ class FacilityController extends Controller {
         try {
             $previousPhoto = DB::transaction(function () use ($facility, $data, $photo) {
                 $locked = Facility::whereKey($facility->id)->lockForUpdate()->firstOrFail();
+                if (isset($data['unit_count']) && $data['unit_count'] < $locked->unit_count
+                    && $locked->bookings()->whereIn('status', ['pending', 'approved'])
+                        ->where('ends_at', '>', now())->where('unit_number', '>', $data['unit_count'])->exists()) {
+                    throw ValidationException::withMessages([
+                        'unit_count' => 'A court or room being removed still has an active reservation.',
+                    ]);
+                }
+
                 $previousPhoto = $locked->photo_path;
                 $locked->update($photo ? $data + ['photo_path' => $photo] : $data);
 
@@ -88,6 +96,7 @@ class FacilityController extends Controller {
     private function input(Request $r, ?int $id = null): array {
         return $r->validate(['name'=>['required','string','min:2','max:120',Rule::unique('facilities','name')->ignore($id)],
             'type'=>['required',Rule::in(Facility::TYPES)],'capacity'=>'required|integer|min:1|max:10000','location'=>'required|string|min:2|max:120',
+            'unit_count'=>'sometimes|required|integer|min:1|max:100',
             'description'=>'nullable|string|max:2000','is_active'=>'required|boolean',
             'photo'=>['nullable','image','mimes:jpg,jpeg,png,webp','max:2048']]);
     }

@@ -8,6 +8,10 @@ class FacilityAvailabilityService {
         return Booking::where('facility_id',$id)->whereIn('status',['pending','approved'])
             ->where('starts_at','<',$to)->where('ends_at','>',$from);
     }
+    public function freeUnitNumbers(Facility $facility, array $occupied): array {
+        return array_values(array_diff(range(1, $facility->unit_count), $occupied));
+    }
+
     public function localReason(?Facility $facility, CarbonInterface $from, CarbonInterface $to): ?string {
         if (!$facility || $facility->trashed()) return 'Facility not found or archived.';
         if (!$facility->is_active) return 'This facility is inactive.';
@@ -21,7 +25,7 @@ class FacilityAvailabilityService {
         $closes = $day->setTime(18, 0);
         $from = $opens->copy()->setTimezone(config('app.timezone'));
         $to = $closes->copy()->setTimezone(config('app.timezone'));
-        $bookings = $this->blockingBookings($facility->id, $from, $to)->get(['starts_at', 'ends_at']);
+        $bookings = $this->blockingBookings($facility->id, $from, $to)->get(['starts_at', 'ends_at', 'unit_number']);
         $maintenance = $facility->maintenancePeriods()
             ->where('starts_at', '<', $to)
             ->where('ends_at', '>', $from)
@@ -36,10 +40,17 @@ class FacilityAvailabilityService {
             $status = match (true) {
                 $start <= $now => 'Past',
                 $maintenance->contains(fn ($period) => $overlaps($period, $start, $end)) => 'Maintenance',
-                $bookings->contains(fn ($booking) => $overlaps($booking, $start, $end)) => 'Booked',
                 default => 'Available',
             };
-            $slots[] = ['start' => $start, 'end' => $end, 'status' => $status];
+            $freeUnits = [];
+            if ($status === 'Available') {
+                $occupied = $bookings->filter(fn ($booking) => $overlaps($booking, $start, $end))
+                    ->pluck('unit_number')->all();
+                $freeUnits = $this->freeUnitNumbers($facility, $occupied);
+                $status = $freeUnits ? 'Available' : 'Booked';
+            }
+
+            $slots[] = ['start' => $start, 'end' => $end, 'status' => $status, 'free_units' => $freeUnits];
         }
 
         return $slots;
@@ -49,7 +60,10 @@ class FacilityAvailabilityService {
         if ($reason = $this->localReason($facility,$from,$to)) return ['available'=>false,'reason'=>$reason,'schedule'=>[]];
         try { $schedule = $this->client->schedule($facility->id,$from,$to); }
         catch (\RuntimeException $e) { return ['available'=>false,'reason'=>$e->getMessage(),'schedule'=>[],'service_error'=>true]; }
-        return ['available'=>count($schedule)===0,'reason'=>$schedule ? 'A pending or approved reservation overlaps this period.'
+        $occupied = array_column($schedule, 'unitNumber');
+        // Older schedule providers may omit the unit. Treat those overlaps as unassigned.
+        $available = count($occupied) === count($schedule) && $this->freeUnitNumbers($facility, $occupied) !== [];
+        return ['available'=>$available,'reason'=>!$available ? 'No court or room is available for the selected period.'
             : 'Available. Availability is checked again when you submit a booking.','schedule'=>$schedule];
     }
 }

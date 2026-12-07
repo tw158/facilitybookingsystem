@@ -17,9 +17,21 @@ final class BookingService {
             $availability = app(FacilityAvailabilityService::class);
             if ($reason = $availability->localReason($facility,$from,$to))
                 throw ValidationException::withMessages(['facility_id'=>$reason]);
-            if ($availability->blockingBookings($facility->id,$from,$to)->lockForUpdate()->exists())
-                throw ValidationException::withMessages(['starts_at'=>'This facility is already requested for the selected time.']);
-            return Booking::create(['user_id'=>$user->id,'facility_id'=>$facility->id,'starts_at'=>$from,
+            $unit = isset($data['unit_number']) ? (int) $data['unit_number'] : null;
+            if (($unit === null && $facility->requiresUnitSelection()) || ($unit !== null && ($unit < 1 || $unit > $facility->unit_count))) {
+                throw ValidationException::withMessages([
+                    'unit_number' => 'Choose a valid '.strtolower($facility->unitLabel()).' from the facility page.',
+                ]);
+            }
+
+            $unit ??= 1;
+            if ($availability->blockingBookings($facility->id, $from, $to)->where('unit_number', $unit)->lockForUpdate()->exists()) {
+                throw ValidationException::withMessages([
+                    'starts_at' => 'This '.strtolower($facility->unitLabel()).' is already requested for the selected time.',
+                ]);
+            }
+
+            return Booking::create(['user_id'=>$user->id,'facility_id'=>$facility->id,'unit_number'=>$unit,'starts_at'=>$from,
                 'ends_at'=>$to,'purpose'=>$data['purpose'] ?? '','status'=>'pending']);
         },3);
     }

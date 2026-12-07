@@ -4,6 +4,7 @@ use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\MyBookingsController;
+use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\BookingController;
 use App\Http\Controllers\Admin\FacilityController;
 use App\Http\Controllers\Admin\BookingApprovalController;
@@ -39,7 +40,7 @@ Route::middleware(['auth', EnsureActiveAccount::class, 'auth.session'])->group(f
         Route::patch('/{facility}/maintenance/{maintenance}', [\App\Http\Controllers\Admin\FacilityMaintenanceController::class,'update'])->name('maintenance.update');
         Route::delete('/{facility}/maintenance/{maintenance}', [\App\Http\Controllers\Admin\FacilityMaintenanceController::class,'destroy'])->name('maintenance.destroy');
     });
-    Route::view('/dashboard', 'dashboard')->name('dashboard');
+    Route::get('/dashboard', DashboardController::class)->name('dashboard');
 
     Route::get('/notifications', [BookingNotificationController::class, 'index'])
         ->middleware('can:view-own-bookings')->name('notifications.index');

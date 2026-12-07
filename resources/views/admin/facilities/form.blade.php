@@ -13,6 +13,14 @@
 <div class="col-md-6"><label class="form-label" for="{{ $modalId }}-capacity">Capacity <span aria-hidden="true">*</span></label>
 <input id="{{ $modalId }}-capacity" name="capacity" type="number" min="1" max="10000" step="1" required class="form-control @if($replay && $errors->has('capacity')) is-invalid @endif" value="{{ $replay ? old('capacity') : $facility?->capacity }}">
 @if($replay) @error('capacity')<div class="invalid-feedback">{{ $message }}</div>@enderror @endif</div>
+<div class="col-md-6">
+    <label class="form-label" for="{{ $modalId }}-unit-count">Number of courts or rooms</label>
+    <input id="{{ $modalId }}-unit-count" name="unit_count" type="number" min="1" max="100" required
+        class="form-control @if($replay && $errors->has('unit_count')) is-invalid @endif"
+        value="{{ $replay ? old('unit_count', $facility?->unit_count ?? 1) : ($facility?->unit_count ?? 1) }}">
+    <div class="form-text">Enter how many interchangeable spaces can be booked at the same time.</div>
+    @if($replay) @error('unit_count')<div class="invalid-feedback">{{ $message }}</div>@enderror @endif
+</div>
 <div class="col-md-6"><label class="form-label" for="{{ $modalId }}-is_active">Status <span aria-hidden="true">*</span></label><select name="is_active" id="{{ $modalId }}-is_active" class="form-select" required>
 @php($active = $replay ? old('is_active') : ($facility?->is_active ?? true))
 <option value="1" @selected((string)$active==='1')>Active</option><option value="0" @selected((string)$active==='0')>Inactive</option></select></div>

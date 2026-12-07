@@ -16,7 +16,7 @@ class BookingController extends Controller
     public function index(Request $request): View { return view('bookings.mine', ['records' => $request->user()->bookings()->latest('starts_at')->get()]); }
     public function store(Request $request, BookingService $service): RedirectResponse
     {
-        $data = $request->validate(['facility_id' => ['required', 'integer', 'min:1'], 'starts_at' => ['required', 'date'], 'ends_at' => ['required', 'date'], 'purpose' => ['nullable', 'string', 'max:500']]);
+        $data = $request->validate(['facility_id' => ['required', 'integer', 'min:1'], 'unit_number' => ['nullable', 'integer', 'min:1'], 'starts_at' => ['required', 'date'], 'ends_at' => ['required', 'date'], 'purpose' => ['nullable', 'string', 'max:500']]);
         if ($request->boolean('malaysia_time')) {
             foreach (['starts_at', 'ends_at'] as $field) {
                 $data[$field] = CarbonImmutable::parse($data[$field], FacilityInput::VENUE_TIMEZONE)->toIso8601String();

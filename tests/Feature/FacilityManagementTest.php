@@ -170,7 +170,7 @@ class FacilityManagementTest extends TestCase {
         $this->actingAs($this->user('student'));
         $page = $this->get(route('facilities.show', $facility).'?date=2026-12-07')->assertOk()
             ->assertSee('Booked')->assertSee('Maintenance')
-            ->assertSee('Today')->assertSee('Tomorrow')->assertSee('aria-current="date"', false);
+            ->assertSee('name="date"', false)->assertDontSee('Quick booking dates');
         $page->assertDontSee('from=2026-12-07T09')->assertDontSee('from=2026-12-07T10');
         $page->assertSee('from=2026-12-07T11');
 
@@ -208,6 +208,53 @@ class FacilityManagementTest extends TestCase {
             ->assertSee('>Cancel</button>', false)->assertDontSee('<td>#'.$other->id.'</td>', false);
         $this->get(route('bookings.mine', ['status' => 'cancelled']))->assertOk()
             ->assertSee('#'.$history->id)->assertDontSee('#'.$next->id)->assertDontSee('>Cancel</button>', false);
+    }
+
+    public function test_badminton_requires_a_court_and_hides_times_until_one_is_selected(): void {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-07 00:00:00 UTC'));
+        $facility = $this->facility(['name' => 'Badminton arena', 'type' => 'Sports facility', 'unit_count' => 2]);
+        $this->booking($facility, ['unit_number' => 1, 'starts_at' => '2026-12-07 01:00:00', 'ends_at' => '2026-12-07 10:00:00']);
+        $this->booking($facility, ['unit_number' => 2, 'starts_at' => '2026-12-07 01:00:00', 'ends_at' => '2026-12-07 02:00:00']);
+        $url = route('facilities.show', $facility);
+
+        $this->actingAs($this->user('student'))->get($url)->assertOk()
+            ->assertSee('Choose a court')->assertSee('Court 1')->assertSee('Court 2')
+            ->assertSee('No times available')->assertSee('8 times left')
+            ->assertDontSee('unit=1#court-times')->assertSee('unit=2#court-times')
+            ->assertDontSee('data-booking-slot');
+        $this->get($url.'?unit=1')->assertOk()->assertDontSee('data-booking-slot');
+        $this->get($url.'?unit=2')->assertOk()->assertSee('unit_number=2')
+            ->assertDontSee('from=2026-12-07T09')->assertSee('from=2026-12-07T10');
+
+        $selection = ['facility_id' => $facility->id, 'from' => '2026-12-07T10:00', 'to' => '2026-12-07T12:00'];
+        $this->get(route('bookings.mine', $selection + ['unit_number' => 2]))->assertOk()
+            ->assertSee('Badminton arena · Court 2')->assertSee('name="unit_number" value="2"', false);
+
+        $booking = ['facility_id' => $facility->id, 'starts_at' => $selection['from'], 'ends_at' => $selection['to'], 'malaysia_time' => '1'];
+        $this->post(route('bookings.store'), $booking)->assertSessionHasErrors('unit_number');
+        $this->post(route('bookings.store'), $booking + ['unit_number' => 3])->assertSessionHasErrors('unit_number');
+        $this->post(route('bookings.store'), $booking + ['unit_number' => 1])->assertSessionHasErrors('starts_at');
+        $this->post(route('bookings.store'), $booking + ['unit_number' => 2])->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('bookings', [
+            'facility_id' => $facility->id, 'unit_number' => 2, 'starts_at' => '2026-12-07 02:00:00', 'ends_at' => '2026-12-07 04:00:00',
+        ]);
+        $this->actingAs($this->user('student'))->post(route('bookings.store'), $booking + ['unit_number' => 2])
+            ->assertSessionHasErrors('starts_at');
+    }
+
+    public function test_dashboard_counts_only_the_students_own_bookings_and_links_admins_to_pending_requests(): void {
+        $facility = $this->facility();
+        $student = $this->user('student');
+        $this->booking($facility, ['user_id' => $student->id]);
+        $this->booking($facility, ['user_id' => $student->id, 'status' => 'approved']);
+        $this->booking($facility);
+
+        $this->actingAs($student)->get(route('dashboard'))->assertOk()
+            ->assertSee('Book a facility')->assertDontSee('Review booking requests')
+            ->assertViewHas('stats', fn ($stats) => array_column($stats, 'count') === [1, 1]);
+        $this->actingAs($this->user())->get(route('dashboard'))->assertOk()
+            ->assertSee('Review booking requests')->assertDontSee('Upcoming approved bookings')
+            ->assertViewHas('stats', fn ($stats) => array_column($stats, 'count') === [2, 1]);
     }
 
     public function test_bookings_can_be_two_hours_but_no_longer(): void {
