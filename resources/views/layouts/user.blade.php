@@ -19,13 +19,6 @@
                 <ul class="menu-inner py-2">
                     @include('layouts.sneat-nav-link', ['routeName' => 'dashboard', 'icon' => 'home', 'label' => 'Dashboard'])
                     @can('view-own-bookings')
-                        @php($unreadNotificationCount = auth()->user()->bookingNotifications()->whereNull('read_at')->count())
-                        @include('layouts.sneat-nav-link', ['routeName' => 'notifications.index', 'icon' => 'bell', 'label' => 'Notifications', 'badgeCount' => $unreadNotificationCount])
-                    @endcan
-                    @can('manage-profile')
-                        @include('layouts.sneat-nav-link', ['routeName' => 'profile.show', 'icon' => 'user', 'label' => 'My profile'])
-                    @endcan
-                    @can('view-own-bookings')
                         @include('layouts.sneat-nav-link', ['routeName' => 'facilities.index', 'activeRoutes' => 'facilities.*', 'icon' => 'building', 'label' => 'Browse facilities'])
                         @include('layouts.sneat-nav-link', ['routeName' => 'bookings.mine', 'icon' => 'calendar', 'label' => 'My bookings'])
                     @endcan
@@ -47,20 +40,40 @@
                         <i class="bx bx-menu fs-4" aria-hidden="true"></i>
                     </button>
                     <span class="portal-account-label d-none d-sm-inline">Campus services</span>
-                    <div class="dropdown ms-auto mw-100">
-                        <button type="button" class="btn btn-text-secondary dropdown-toggle d-flex align-items-center gap-2 mw-100" data-bs-toggle="dropdown" aria-expanded="false">
-                            <i class="bx bx-user fs-5 flex-shrink-0" aria-hidden="true"></i>
-                            <span class="text-truncate">{{ auth()->user()->name }}</span>
-                            <span class="badge bg-label-primary d-none d-sm-inline">{{ ucfirst(auth()->user()->role) }}</span>
-                        </button>
-                        <div class="dropdown-menu dropdown-menu-end">
-                            <p class="dropdown-header">{{ ucfirst(auth()->user()->role) }}</p>
-                            <form method="POST" action="{{ route('logout') }}">
-                                @csrf
-                                <button type="submit" class="dropdown-item">
-                                    <i class="bx bx-log-out me-2" aria-hidden="true"></i>Sign out
-                                </button>
-                            </form>
+                    <div class="topbar-account d-flex align-items-center gap-2 ms-auto">
+                        @can('view-own-bookings')
+                            @php($unreadNotificationCount = auth()->user()->bookingNotifications()->whereNull('read_at')->count())
+                            <a class="btn btn-icon btn-text-secondary topbar-notifications"
+                                href="{{ route('notifications.index') }}"
+                                aria-label="{{ $unreadNotificationCount ? 'Notifications, '.$unreadNotificationCount.' unread' : 'Notifications' }}"
+                                @if(request()->routeIs('notifications.index')) aria-current="page" @endif>
+                                <i class="bx bx-bell fs-5" aria-hidden="true"></i>
+                                @if($unreadNotificationCount)
+                                    <span class="topbar-notifications-count" aria-hidden="true">{{ $unreadNotificationCount > 99 ? '99+' : $unreadNotificationCount }}</span>
+                                @endif
+                            </a>
+                        @endcan
+                        <div class="dropdown mw-100">
+                            <button type="button" class="btn btn-text-secondary dropdown-toggle d-flex align-items-center gap-2 mw-100" data-bs-toggle="dropdown" aria-expanded="false">
+                                <i class="bx bx-user fs-5 flex-shrink-0" aria-hidden="true"></i>
+                                <span class="text-truncate">{{ auth()->user()->name }}</span>
+                                <span class="badge bg-label-primary d-none d-sm-inline">{{ ucfirst(auth()->user()->role) }}</span>
+                            </button>
+                            <div class="dropdown-menu dropdown-menu-end">
+                                <p class="dropdown-header">{{ ucfirst(auth()->user()->role) }}</p>
+                                @can('manage-profile')
+                                    <a @class(['dropdown-item', 'active' => request()->routeIs('profile.show')])
+                                        href="{{ route('profile.show') }}" @if(request()->routeIs('profile.show')) aria-current="page" @endif>
+                                        <i class="bx bx-user me-2" aria-hidden="true"></i>My profile
+                                    </a>
+                                @endcan
+                                <form method="POST" action="{{ route('logout') }}">
+                                    @csrf
+                                    <button type="submit" class="dropdown-item">
+                                        <i class="bx bx-log-out me-2" aria-hidden="true"></i>Sign out
+                                    </button>
+                                </form>
+                            </div>
                         </div>
                     </div>
                 </header>

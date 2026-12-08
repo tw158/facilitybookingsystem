@@ -32,7 +32,6 @@ body { background: #f1f5f9; color: var(--ink); font-family: "Public Sans", syste
 #layout-menu .menu-link:hover, #layout-menu .menu-item.active > .menu-link { background: #2c4768; color: #fff; }
 #layout-menu [data-menu-close] { color: #e2e8f0; }
 .layout-navbar { border: 1px solid var(--line); box-shadow: none; }
-.layout-page .layout-navbar > .dropdown { min-width: 0; }
 .content-footer { color: var(--muted); }
 
 @media (min-width: 1200px) {
@@ -717,4 +716,111 @@ body { background: #f1f5f9; color: var(--ink); font-family: "Public Sans", syste
         width: 46%;
         mask-image: linear-gradient(90deg, transparent, #000 28%);
     }
+}
+
+.profile-identity-header {
+    padding: 1.5rem;
+    background: var(--navy);
+    color: #dce7f3;
+}
+
+.profile-avatar {
+    display: grid;
+    place-items: center;
+    width: 3.5rem;
+    height: 3.5rem;
+    margin-bottom: 1rem;
+    border: 1px solid #ad8b53;
+    border-radius: 50%;
+    background: #253e5d;
+    color: #f2d294;
+    font-size: 1.2rem;
+    font-weight: 800;
+    letter-spacing: .04em;
+}
+
+.profile-identity-header h2 {
+    color: #fff;
+}
+
+.profile-account-details {
+    padding: .3rem 1.5rem;
+}
+
+.profile-account-details > div {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: baseline;
+    gap: .75rem;
+    padding-block: .8rem;
+}
+
+.profile-account-details > div + div {
+    border-top: 1px solid var(--line);
+}
+
+.profile-account-details dt {
+    font-size: .83rem;
+    font-weight: 650;
+    color: var(--muted);
+}
+
+.profile-account-details dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+    text-align: end;
+}
+
+.profile-panel-heading {
+    display: flex;
+    align-items: center;
+    gap: .85rem;
+    padding: 1.15rem clamp(1rem, 3vw, 1.5rem);
+    border-bottom: 1px solid var(--line);
+}
+
+.profile-panel-form {
+    padding: 1.25rem clamp(1rem, 3vw, 1.5rem);
+}
+
+.profile-form-actions {
+    display: flex;
+    justify-content: flex-end;
+    padding-top: 1rem;
+    border-top: 1px solid var(--line);
+}
+
+@media (max-width: 575.98px) {
+    .profile-form-actions .btn {
+        width: 100%;
+    }
+}
+
+.topbar-account,
+.topbar-account .dropdown {
+    min-width: 0;
+}
+
+.topbar-notifications {
+    position: relative;
+    flex-shrink: 0;
+}
+
+.topbar-notifications[aria-current="page"] {
+    background: var(--brand-soft);
+    color: var(--brand-dark);
+}
+
+.topbar-notifications-count {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-end: 0;
+    min-width: 1rem;
+    padding-inline: .2rem;
+    border-radius: 1rem;
+    background: #a82335;
+    color: #fff;
+    font-size: .65rem;
+    font-weight: 750;
+    line-height: 1rem;
 }

@@ -26,18 +26,19 @@ class BookingNotificationTest extends TestCase
 
         $this->actingAs($student)->get('/dashboard')
             ->assertOk()
-            ->assertSee('Notifications');
+            ->assertSee('topbar-notifications', false)
+            ->assertSee('aria-label="Notifications, 1 unread"', false);
 
         $this->get('/notifications')
             ->assertOk()
-            ->assertSee('aria-label="1 unread notifications"', false)
+            ->assertSee('aria-label="Notifications, 1 unread"', false)
             ->assertSee('Student unread')
             ->assertSee('Student read')
             ->assertDontSee('Lecturer unread');
 
         $this->actingAs($lecturer)->get('/notifications')
             ->assertOk()
-            ->assertSee('aria-label="2 unread notifications"', false)
+            ->assertSee('aria-label="Notifications, 2 unread"', false)
             ->assertSee('Lecturer unread one')
             ->assertDontSee('Student unread');
 
@@ -56,7 +57,7 @@ class BookingNotificationTest extends TestCase
         $notification = $this->createNotification($member, 'Please review this update');
 
         $this->actingAs($member)->get('/notifications')
-            ->assertSee('aria-label="1 unread notifications"', false)
+            ->assertSee('aria-label="Notifications, 1 unread"', false)
             ->assertSee('Mark as Read');
 
         $this->patch('/notifications/'.$notification->id.'/read')
@@ -65,7 +66,7 @@ class BookingNotificationTest extends TestCase
         $this->assertNotNull($notification->fresh()->read_at);
         $this->get('/notifications')
             ->assertOk()
-            ->assertDontSee('aria-label="1 unread notifications"', false)
+            ->assertDontSee('aria-label="Notifications, 1 unread"', false)
             ->assertSee('Read')
             ->assertDontSee('Mark as Read');
     }
