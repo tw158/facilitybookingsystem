@@ -2,7 +2,7 @@
 namespace Tests\Feature;
 use Tests\TestCase;
 use App\Models\{Facility,FacilityMaintenancePeriod,Booking,User};
-use App\Services\{FacilityAvailabilityService,FacilityBookingClient,BookingService};
+use App\Services\{FacilityAvailabilityService,FacilityBookingClient,BookingService,UserApiClient};
 use App\Support\FacilityInput;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
@@ -13,6 +13,10 @@ class FacilityManagementTest extends TestCase {
     use RefreshDatabase;
     protected function setUp(): void {
         parent::setUp();
+        // These existing Facility tests isolate User API verification; BookingFacadeTest covers it.
+        $this->app->bind(UserApiClient::class, fn () => new class extends UserApiClient {
+            public function verifyRequester(User $requester): void {}
+        });
         Http::fake(function ($request) {
             if (str_contains($request->url(), '/api/facilities/')) return $this->facilityApiResponse($request);
             $from = \Carbon\CarbonImmutable::parse($request['from']);

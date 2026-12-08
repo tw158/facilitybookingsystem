@@ -1,4 +1,5 @@
 <?php
+// Booking Management transaction service; local account recheck added with AI assistance for Soo's review.
 namespace App\Services;
 use App\Models\{Booking,Facility,User};
 use App\Support\FacilityInput;
@@ -15,6 +16,14 @@ final class BookingService {
             // Serialize booking, maintenance and archive writes with the same facility row lock.
             $facility = Facility::whereKey($data['facility_id'])->lockForUpdate()->first();
             if (!$facility) throw ValidationException::withMessages(['facility_id'=>'Facility not found or archived.']);
+            // Recheck locally after API preflight so a disabled account cannot submit.
+            $requester = User::whereKey($user->id)->lockForUpdate()->first();
+            if (!$requester || $requester->status !== 'active'
+                || !in_array($requester->role, ['student', 'lecturer'], true)) {
+                throw ValidationException::withMessages([
+                    'booking' => 'Your account is not eligible to book facilities.',
+                ]);
+            }
             $availability = app(FacilityAvailabilityService::class);
             $unit = isset($data['unit_number']) ? (int) $data['unit_number'] : null;
             if (($unit === null && $facility->requiresUnitSelection()) || ($unit !== null && ($unit < 1 || $unit > $facility->unit_count))) {
@@ -34,7 +43,7 @@ final class BookingService {
                 ]);
             }
 
-            return Booking::create(['user_id'=>$user->id,'facility_id'=>$facility->id,'unit_number'=>$unit,'starts_at'=>$from,
+            return Booking::create(['user_id'=>$requester->id,'facility_id'=>$facility->id,'unit_number'=>$unit,'starts_at'=>$from,
                 'ends_at'=>$to,'purpose'=>$data['purpose'] ?? '','status'=>'pending']);
         },3);
     }

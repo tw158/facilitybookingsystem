@@ -1,5 +1,6 @@
 <?php
 // Booking Management integration with Facility Management API; module owner: Soo Bing Cheng.
+// Error-handling adjustment was prepared with AI assistance for Soo's review.
 namespace App\Services;
 
 use Carbon\CarbonInterface;
@@ -28,7 +29,9 @@ final class FacilityApiClient {
                     throw new \RuntimeException('Invalid Facility API response.');
                 if (str_ends_with($url, '/availability')) {
                     if (($body['data']['available'] ?? null) !== true)
-                        throw new \RuntimeException($body['data']['reason'] ?? 'This space is unavailable.');
+                        throw ValidationException::withMessages(['facility_id' =>
+                            is_string($body['data']['reason'] ?? null)
+                                ? $body['data']['reason'] : 'This space is unavailable.']);
                 } elseif (($body['data']['active'] ?? null) !== true
                     || !is_int($body['data']['unitCount'] ?? null)) {
                     throw new \RuntimeException('This facility or unit is unavailable.');
@@ -41,7 +44,7 @@ final class FacilityApiClient {
             throw $error;
         } catch (\Throwable $error) {
             throw ValidationException::withMessages(['facility_id'=>
-                'Facility availability could not be verified: '.$error->getMessage()]);
+                'Facility availability could not be verified. Please try again.']);
         }
     }
 }
