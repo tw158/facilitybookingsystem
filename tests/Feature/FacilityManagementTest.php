@@ -273,7 +273,7 @@ class FacilityManagementTest extends TestCase {
         $this->facility(['name'=>'Wrong Room','type'=>'Sports facility','capacity'=>5,'location'=>'Block A']);
         $this->actingAs($this->user('student'))->get('/facilities?search=Meeting&type=Meeting+room&location=Block+C&min_capacity=15')
             ->assertOk()->assertSee($f->name)->assertDontSee('Wrong Room')->assertDontSee('Hidden Room');
-        $this->get('/facilities/'.$f->id)->assertOk()->assertSee($f->description)->assertSee('Choose a time slot');
+        $this->get('/facilities/'.$f->id)->assertOk()->assertSee($f->description)->assertSee('Choose a date');
         for($i=0;$i<14;$i++) $this->facility(['name'=>'Paged '.$i]);
         $this->get('/facilities?search=Paged')->assertOk()->assertSee('search=Paged',false)->assertSee('page=2',false);
         $this->get('/facilities?min_capacity=-1')->assertSessionHasErrors('min_capacity');
@@ -351,14 +351,23 @@ class FacilityManagementTest extends TestCase {
         $this->booking($facility, ['unit_number' => 2, 'starts_at' => '2026-12-07 01:00:00', 'ends_at' => '2026-12-07 02:00:00']);
         $url = route('facilities.show', $facility);
 
-        $this->actingAs($this->user('student'))->get($url)->assertOk()
+        $page = $this->actingAs($this->user('student'))->get($url)->assertOk()
             ->assertSee('Choose a court')->assertSee('Court 1')->assertSee('Court 2')
             ->assertSee('No times available')->assertSee('8 times left')
-            ->assertDontSee('unit=1#court-times')->assertSee('unit=2#court-times')
+            ->assertSee('unit=1')->assertSee('unit=2')
             ->assertDontSee('data-booking-slot');
+        $document = new \DOMDocument();
+        @$document->loadHTML($page->getContent());
+        $xpath = new \DOMXPath($document);
+        $this->assertCount(2, $xpath->query('//*[@data-slot-controls]//*[@data-slot-unit]'));
+        $this->assertCount(0, $xpath->query('//*[@data-slot-panel="availability"]//*[@data-slot-unit]'));
+        $this->assertCount(1, $xpath->query('//*[@data-slot-controls]//input[@data-slot-date]'));
         $this->get($url.'?unit=1')->assertOk()->assertDontSee('data-booking-slot');
-        $this->get($url.'?unit=2')->assertOk()->assertSee('unit_number=2')
+        $selectedPage = $this->get($url.'?unit=2')->assertOk()->assertSee('unit_number=2')
             ->assertDontSee('from=2026-12-07T09')->assertSee('from=2026-12-07T10');
+        @$document->loadHTML($selectedPage->getContent());
+        $xpath = new \DOMXPath($document);
+        $this->assertGreaterThan(0, $xpath->query('//*[@data-slot-panel="booking"]//*[@data-booking-slot]')->length);
 
         $selection = ['facility_id' => $facility->id, 'from' => '2026-12-07T10:00', 'to' => '2026-12-07T12:00'];
         $this->get(route('bookings.mine', $selection + ['unit_number' => 2]))->assertOk()

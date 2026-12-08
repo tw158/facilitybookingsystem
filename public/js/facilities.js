@@ -108,6 +108,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   const slotSections = document.querySelectorAll('[data-slot-section]');
   if (slotSections.length) {
+    const controls = document.querySelector('[data-slot-controls]');
     let refreshCount = 0;
     let pendingPanel = null;
     const panel = name => document.querySelector(`[data-slot-panel="${name}"]`);
@@ -125,6 +126,10 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!target) return;
       target.innerHTML = '<div class="alert alert-danger mt-3" role="alert">Availability could not be refreshed. Please try again.</div>';
     };
+    const showControlsError = () => {
+      controls.querySelector('[data-slot-controls-error]')?.remove();
+      controls.insertAdjacentHTML('beforeend', '<div class="alert alert-danger mt-3" role="alert" data-slot-controls-error>Availability could not be refreshed. Please try again.</div>');
+    };
     async function refreshSlots(url, name) {
       const destination = new URL(url, window.location.href);
       destination.hash = '';
@@ -136,11 +141,14 @@ document.addEventListener('DOMContentLoaded', () => {
       });
       if (!response.ok || response.redirected) throw new Error('Availability request failed');
       const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+      const freshControls = page.querySelector('[data-slot-controls-content]');
       const freshAvailability = page.querySelector('[data-slot-panel="availability"]');
       const freshBooking = page.querySelector('[data-slot-panel="booking"]');
-      if (!freshAvailability || (panel('booking') && !freshBooking)) throw new Error('Availability response incomplete');
+      if (!freshControls || !freshAvailability || (panel('booking') && !freshBooking)) throw new Error('Availability response incomplete');
       if (request !== refreshCount) return;
       pendingPanel = null;
+      controls.querySelector('[data-slot-controls-error]')?.remove();
+      if (name === null) controls.querySelector('[data-slot-controls-content]').innerHTML = freshControls.innerHTML;
       if (name !== 'booking') panel('availability').innerHTML = freshAvailability.innerHTML;
       if (name !== 'availability' && freshBooking && panel('booking')) {
         panel('booking').innerHTML = freshBooking.innerHTML;
@@ -149,6 +157,26 @@ document.addEventListener('DOMContentLoaded', () => {
       if (name) setOpen(name, true);
       window.history.replaceState(null, '', destination.href);
     }
+    controls.addEventListener('click', event => {
+      const unitLink = event.target.closest('[data-slot-unit]');
+      if (!unitLink) return;
+      event.preventDefault();
+      refreshSlots(unitLink.href, null).catch(showControlsError);
+    });
+    controls.addEventListener('submit', event => {
+      const form = event.target.closest('[data-slot-filter]');
+      if (!form) return;
+      event.preventDefault();
+      if (!form.reportValidity()) return;
+      const url = new URL(form.action);
+      new FormData(form).forEach((value, key) => url.searchParams.set(key, value));
+      refreshSlots(url.href, null).catch(showControlsError);
+    });
+    controls.addEventListener('change', event => {
+      if (event.target.matches('[data-slot-date]') && event.target.value && event.target.checkValidity()) {
+        event.target.form.requestSubmit();
+      }
+    });
     slotSections.forEach(section => {
       const name = section.dataset.slotSection;
       section.querySelector('[data-slot-toggle]')?.addEventListener('click', async () => {
@@ -161,25 +189,6 @@ document.addEventListener('DOMContentLoaded', () => {
       section.addEventListener('click', event => {
         const closeButton = event.target.closest('[data-slot-close]');
         if (closeButton) { setOpen(name, false); return; }
-        const unitLink = event.target.closest('[data-slot-unit]');
-        if (unitLink) {
-          event.preventDefault();
-          refreshSlots(unitLink.href, null).catch(() => showError(name));
-        }
-      });
-      section.addEventListener('submit', event => {
-        const form = event.target.closest('[data-slot-filter]');
-        if (!form) return;
-        event.preventDefault();
-        if (!form.reportValidity()) return;
-        const url = new URL(form.action);
-        new FormData(form).forEach((value, key) => url.searchParams.set(key, value));
-        refreshSlots(url.href, null).catch(() => showError(name));
-      });
-      section.addEventListener('change', event => {
-        if (event.target.matches('[data-slot-date]') && event.target.value && event.target.checkValidity()) {
-          event.target.form.requestSubmit();
-        }
       });
     });
   }

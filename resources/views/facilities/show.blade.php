@@ -17,6 +17,33 @@
 @if($facility->booking_rules)<div class="col-md-6"><strong>Booking rules</strong><p class="mb-0" style="white-space:pre-wrap">{{ $facility->booking_rules }}</p></div>@endif
 </div></div>
 @foreach($activeClosures as $closure)<div class="alert alert-warning" role="status"><strong>{{ $closure->unit_number ? $facility->unitLabel().' '.$closure->unit_number : 'Facility' }} closed:</strong> {{ $closure->reason }} @if($closure->ends_at) Reopens {{ $closure->ends_at->format('d M Y H:i') }}.@else Until further notice.@endif</div>@endforeach
+<div class="card card-body mb-4" data-slot-controls>
+    <div data-slot-controls-content>
+        <h2 class="h5 mb-2">Choose a date @if($requiresUnit) and a {{ strtolower($facility->unitLabel()) }} @endif</h2>
+        <p class="text-muted small mb-3">Your selection applies to both available and booking time slots.</p>
+        <form method="GET" action="{{ route($detailRoute, $facility) }}" class="row g-2 align-items-end mb-3" data-slot-filter>
+            @if($requiresUnit && $unit)<input type="hidden" name="unit" value="{{ $unit }}">@endif
+            <div class="col-sm-auto">
+                <label for="slot-date" class="form-label">Date</label>
+                <input id="slot-date" type="date" name="date" class="form-control" required data-slot-date
+                    value="{{ $date }}" min="{{ $today->toDateString() }}" max="{{ $latest->toDateString() }}">
+            </div>
+            <div class="col-sm-auto"><button type="submit" class="btn btn-outline-primary">Update date</button></div>
+        </form>
+        @if($requiresUnit)
+            <div class="row row-cols-2 row-cols-sm-3 row-cols-xl-5 g-2" aria-label="Choose a {{ strtolower($facility->unitLabel()) }}">
+                @foreach($availableTimesByUnit as $number => $freeTimes)
+                    <div class="col"><a class="btn {{ $unit === $number ? 'btn-primary' : 'btn-outline-primary' }} d-block text-start h-100" data-slot-unit
+                        href="{{ route($detailRoute, ['facility' => $facility, 'date' => $date, 'unit' => $number]) }}"
+                        @if($unit === $number) aria-current="true" @endif>
+                        <span class="d-block">{{ $facility->unitLabel() }} {{ $number }}</span>
+                        <small>{{ $freeTimes ? $freeTimes.' '.\Illuminate\Support\Str::plural('time', $freeTimes).' left' : 'No times available' }}</small>
+                    </a></div>
+                @endforeach
+            </div>
+        @endif
+    </div>
+</div>
 <section class="card card-body mb-4" aria-labelledby="slot-heading" data-slot-section="availability">
     <div class="d-flex justify-content-between align-items-center gap-3">
         <h2 class="h5 mb-0" id="slot-heading">Available time slots</h2>
@@ -27,50 +54,13 @@
     <div class="d-flex gap-3 align-items-start mb-3">
         <span class="soft-icon"><i class="bx bx-calendar-check" aria-hidden="true"></i></span>
         <div>
-            <h3 class="h5 mb-1">{{ $requiresUnit ? 'Choose a '.strtolower($facility->unitLabel()) : 'Choose a time slot' }}</h3>
-            <p class="text-muted mb-0">{{ $requiresUnit ? 'Select a date and a '.strtolower($facility->unitLabel()).' to see its time slots.' : 'Select one slot or two consecutive slots · Malaysia time' }}</p>
+            <h3 class="h5 mb-1">Availability for {{ \Carbon\CarbonImmutable::parse($date)->format('j F Y') }}</h3>
+            <p class="text-muted mb-0">View the status of each {{ strtolower($facility->unitLabel()) }} in Malaysia time.</p>
         </div>
     </div>
     @if(!$facility->is_active)
         <p class="mb-0 text-muted">This venue is currently inactive.</p>
     @else
-        <form method="GET" action="{{ route($detailRoute, $facility) }}" class="row g-2 align-items-end mb-4" data-slot-filter>
-            @if($requiresUnit && $unit)
-                <input type="hidden" name="unit" value="{{ $unit }}">
-            @endif
-            <div class="col-sm-auto">
-                <label for="slot-date" class="form-label">Date</label>
-                <input id="slot-date" type="date" name="date" class="form-control" required data-slot-date
-                    value="{{ $date }}" min="{{ $today->toDateString() }}" max="{{ $latest->toDateString() }}">
-            </div>
-            <div class="col-sm-auto"><button type="submit" class="btn btn-outline-primary">{{ $requiresUnit && !$unit ? 'Show availability' : 'Show times' }}</button></div>
-        </form>
-
-        @if($requiresUnit)
-            <div class="row row-cols-2 row-cols-sm-3 row-cols-xl-5 g-2 mb-4" aria-label="{{ $facility->unitLabel() }} availability">
-                @foreach($availableTimesByUnit as $number => $freeTimes)
-                    <div class="col">
-                        @if($freeTimes)
-                            <a class="btn {{ $unit === $number ? 'btn-primary' : 'btn-outline-primary' }} d-block text-start h-100" data-slot-unit
-                                href="{{ route($detailRoute, ['facility' => $facility, 'date' => $date, 'unit' => $number]) }}#court-times"
-                                @if($unit === $number) aria-current="true" @endif>
-                                <span class="d-block">{{ $facility->unitLabel() }} {{ $number }}</span>
-                                <small>{{ $freeTimes }} {{ \Illuminate\Support\Str::plural('time', $freeTimes) }} left</small>
-                            </a>
-                        @else
-                            <button type="button" class="btn btn-outline-secondary w-100 text-start h-100" disabled>
-                                <span class="d-block">{{ $facility->unitLabel() }} {{ $number }}</span>
-                                <small>No times available</small>
-                            </button>
-                        @endif
-                    </div>
-                @endforeach
-            </div>
-            @if(!array_sum($availableTimesByUnit))
-                <p class="mb-0 text-muted">Choose another date to see more times.</p>
-            @endif
-        @endif
-
         @if(count($slots))<div class="table-responsive mb-4" aria-label="Availability by reservable space"><table class="table table-bordered align-middle text-center"><thead><tr><th scope="col">Time</th>@for($n=1;$n<=$facility->unit_count;$n++)<th scope="col">{{ $facility->unitLabel() }} {{ $n }}</th>@endfor</tr></thead><tbody>
         @foreach($slots as $slot)<tr><th scope="row">{{ $slot['start']->format('g:i A') }} – {{ $slot['end']->format('g:i A') }}</th>
         @foreach($slot['unit_states'] as $number=>$state)<td><span class="badge {{ match($state) {'Available'=>'bg-label-success','Pending Approval'=>'bg-label-warning','Booked'=>'bg-label-danger','Closed','Maintenance','Past'=>'bg-label-secondary',default=>'bg-label-info'} }}">{{ $state }}</span></td>@endforeach</tr>@endforeach
@@ -97,7 +87,7 @@
     @if(!$facility->is_active)
         <p class="mb-0 text-muted">This venue is currently inactive.</p>
     @elseif($requiresUnit && !$unit)
-        <p class="mb-0 text-muted">Choose a {{ strtolower($facility->unitLabel()) }} in Available Time Slots first.</p>
+        <p class="mb-0 text-muted">Choose a {{ strtolower($facility->unitLabel()) }} above to see its booking times.</p>
     @elseif($showTimes && count($slots))
             <h3 class="h6 mb-3">@if($requiresUnit){{ $facility->unitLabel() }} {{ $unit }} · @endif{{ $slots[0]['start']->format('l, j F Y') }}</h3>
             <p class="small text-muted">Select one slot or two consecutive slots · Malaysia time</p>
@@ -136,7 +126,7 @@
                 @endcan
             </div>
     @else
-        <p class="mb-0 text-muted">No booking times are available for this date. Choose another date in Available Time Slots.</p>
+        <p class="mb-0 text-muted">No booking times are available for this date. Choose another date or {{ strtolower($facility->unitLabel()) }} above.</p>
     @endif
     <div class="d-flex justify-content-end mt-3"><button type="button" class="btn btn-outline-secondary" data-slot-close="booking">Cancel</button></div>
     </div>
