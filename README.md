@@ -61,13 +61,13 @@ Facilities can have a sport classification, numbered reservable units, per-unit 
 
 `database/sql/schema.sql` contains the complete MariaDB table structure and migration history; `database/sql/seed.sql` contains only four fictional sample facilities. Import them **only into a new disposable database**. The schema script creates and selects `facility_booking_system`; change the database name in both scripts before import if it could collide with an existing installation. Existing tables are never dropped by these scripts. Never run either script against a database containing real users or bookings. For ordinary project setup, prefer `php artisan migrate` and `php artisan db:seed` as described above. No user passwords or API tokens are included in the SQL scripts.
 
-## Local password reset demonstration
+## Password reset email
 
-This checkout already contains Laravel's `password_reset_tokens` table. The existing Apache URL in `APP_URL` is the correct base for reset links; do not change it to port 8091 unless a separate, compatible web server is actually serving this application there. For local demonstration only, set `MAIL_MAILER=log` in your machine-local `.env` (this installation already uses it), then run `php artisan config:clear`. The log mailer writes reset notifications to `storage/logs/laravel.log` with the current default logging channel. This is not a production mail delivery method.
+Set the Gmail SMTP values shown in `.env.example` in your local `.env`. Enable 2-Step Verification on the sending Google account and generate an [App Password](https://myaccount.google.com/apppasswords). Set `MAIL_USERNAME` and `MAIL_FROM_ADDRESS` to that Gmail address and `MAIL_PASSWORD` to the generated App Password without spaces. Run `php artisan config:clear` after editing.
 
-Open `/login`, choose **Forgot Password?**, and submit a registered email. The page always gives the same confirmation for registered and unknown addresses. Find the latest reset notification in the local log and open its URL in a private browser session. Choose a new password, then sign in from the Login page. Keep the log and reset URL private; never commit either. Reset tokens expire after 60 minutes, can be used once, and are rate limited by IP and normalized email. If the browser URL has the wrong host or project path, correct `APP_URL` to the URL actually serving this installation and clear the config cache. Keep Apache available for the existing cross-module HTTP calls.
+Set `APP_URL` to the address actually serving this checkout. If Laravel runs at `http://127.0.0.1:8091`, open the email link on that computer while the server is running. Other devices need a URL they can reach.
 
-The reset email is plain text in the Laravel log. To print only the latest reset URL privately from the project root in PowerShell, run `.\show-reset-link.ps1`. The helper also warns that the URL may already be expired or used. Do not paste the link into a shared chat or screenshot. A reset invalidates other database-backed sessions for that user; after resetting, sign in again.
+To test delivery, sign out, choose **Forgot Password?**, and submit the address of a registered test account whose inbox you control. Check the inbox and spam folder, open **Reset Password**, choose a new password, and verify sign-in with it. Reset links expire after 60 minutes, are single-use, and invalidate the user's other database-backed sessions. Keep the link private.
 
 ## Daily startup
 

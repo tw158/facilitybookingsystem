@@ -39,8 +39,8 @@ final class PasswordResetController extends Controller
         $started = microtime(true);
         try {
             Password::broker()->sendResetLink(['email' => $email]);
-        } catch (\Throwable $error) {
-            Log::error('Password reset delivery failed.', ['exception' => $error]);
+        } catch (\Throwable) {
+            Log::error('Password reset delivery failed.');
         } finally {
             // Give unknown and known addresses a similar minimum response time.
             $remaining = 400000 - (int) ((microtime(true) - $started) * 1000000);

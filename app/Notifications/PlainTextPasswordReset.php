@@ -20,16 +20,19 @@ final class PlainTextPasswordReset extends Notification
     {
         $broker = config('auth.defaults.passwords');
 
+        $email = $notifiable->getEmailForPasswordReset();
+        $data = [
+            'resetUrl' => rtrim(config('app.url'), '/').route('password.reset', [
+                'token' => $this->token,
+                'email' => $email,
+            ], false),
+            'expiryMinutes' => config("auth.passwords.{$broker}.expire"),
+        ];
+
         return (new Mailable)
-            ->to($notifiable->getEmailForPasswordReset())
+            ->to($email)
             ->subject('TAR UMT Facilities Booking System - Password Reset')
-            ->text('emails.password-reset', [
-                'email' => $notifiable->getEmailForPasswordReset(),
-                'resetUrl' => route('password.reset', [
-                    'token' => $this->token,
-                    'email' => $notifiable->getEmailForPasswordReset(),
-                ]),
-                'expiryMinutes' => config("auth.passwords.{$broker}.expire"),
-            ]);
+            ->view('emails.password-reset', $data)
+            ->text('emails.password-reset-text', $data);
     }
 }

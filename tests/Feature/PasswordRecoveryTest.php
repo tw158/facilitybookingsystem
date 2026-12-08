@@ -113,29 +113,49 @@ class PasswordRecoveryTest extends TestCase
         $this->assertFalse(Hash::check('Replacement123!', $other->fresh()->password));
     }
 
-    public function test_log_mail_transport_writes_a_reset_notification_to_a_disposable_log(): void
+    public function test_reset_email_has_a_working_local_link_and_plain_text_fallback(): void
     {
-        $path = tempnam(sys_get_temp_dir(), 'reset-mail-test-');
-        $this->assertNotFalse($path);
-        config(['mail.default' => 'log', 'mail.mailers.log.channel' => 'password_reset_test',
-            'logging.channels.password_reset_test' => ['driver' => 'single', 'path' => $path, 'level' => 'debug']]);
-        Mail::purge('log');
-        try {
-            $user = User::factory()->create();
-            $this->post(route('password.email'), ['email' => $user->email])
-                ->assertSessionHas('success');
-            $contents = file_get_contents($path);
-            $this->assertIsString($contents);
-            $this->assertStringContainsString('/reset-password/', $contents);
-            $this->assertStringContainsString($user->email, $contents);
-            $this->assertStringContainsString('PASSWORD RESET REQUEST', $contents);
-            $this->assertStringContainsString('Expires in: 60 minutes', $contents);
-            $this->assertStringNotContainsString('<html', $contents);
-            $this->assertStringNotContainsString('<table', $contents);
-            $this->assertStringNotContainsString('<style', $contents);
-        } finally {
-            unlink($path);
-        }
+        config(['app.url' => 'http://127.0.0.1:8091', 'mail.default' => 'array',
+            'mail.from.address' => 'sender@example.test']);
+        Mail::purge('array');
+        $user = User::factory()->create();
+
+        $this->post(route('password.email'), ['email' => $user->email])
+            ->assertSessionHas('success');
+        $this->post(route('password.email'), ['email' => 'unknown@example.test'])
+            ->assertSessionHas('success');
+
+        $messages = Mail::mailer('array')->getSymfonyTransport()->messages();
+        $this->assertCount(1, $messages);
+        $message = $messages->first()->getOriginalMessage();
+        $this->assertSame($user->email, $message->getTo()[0]->getAddress());
+        $html = $message->getHtmlBody();
+        $plain = $message->getTextBody();
+        $this->assertTrue(str_contains($html, 'TAR UMT Facilities Booking System'));
+        $this->assertTrue(str_contains($html, '>Reset Password</a>'));
+        $this->assertTrue(str_contains($html, 'expires in 60 minutes'));
+        $this->assertTrue(str_contains($plain, 'you can ignore this email'));
+
+        $this->assertSame(1, preg_match('~href="(http://127\.0\.0\.1:8091/reset-password/[^"]+)"~', $html, $match));
+        $url = html_entity_decode($match[1]);
+        $this->assertTrue(str_contains($plain, $url));
+        $path = parse_url($url, PHP_URL_PATH);
+        parse_str(parse_url($url, PHP_URL_QUERY), $query);
+        $this->assertSame($user->email, $query['email'] ?? null);
+        $this->assertTrue(\Illuminate\Support\Facades\Password::broker()->tokenExists($user, basename($path)));
+        $this->get($path.'?'.http_build_query($query))->assertOk()->assertSee('Reset Password');
+    }
+
+    public function test_gmail_transport_requires_starttls_without_connecting(): void
+    {
+        config(['mail.mailers.smtp.scheme' => 'smtp', 'mail.mailers.smtp.host' => 'smtp.gmail.com',
+            'mail.mailers.smtp.port' => 587, 'mail.mailers.smtp.url' => null,
+            'mail.mailers.smtp.username' => null, 'mail.mailers.smtp.password' => null]);
+        $transport = Mail::mailer('smtp')->getSymfonyTransport();
+
+        $this->assertSame('smtp://smtp.gmail.com:587', (string) $transport);
+        $this->assertTrue($transport->isAutoTls());
+        $this->assertTrue($transport->isTlsRequired());
     }
 
     public function test_admin_detail_route_and_return_are_authorized_without_opening_member_catalogue(): void
