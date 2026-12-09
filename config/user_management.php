@@ -8,5 +8,6 @@ return [
     ],
     'booking_endpoint' => env('BOOKING_API_ENDPOINT'),
     'booking_token' => env('BOOKING_API_TOKEN'),
+    'approval_token' => env('USER_API_APPROVAL_TOKEN'),
 ];
 

@@ -7,11 +7,16 @@ use App\Models\BookingNotification;
 use App\Models\Facility;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 class BookingNotificationTest extends TestCase
 {
     use RefreshDatabase;
+
+    private const APPROVAL_TOKEN = 'approval-notification-test-token';
+    private const API_ENDPOINT = 'https://booking.example.test/api/bookings';
 
     public function test_members_see_their_own_unread_count_and_administrators_are_excluded(): void
     {
@@ -90,18 +95,43 @@ class BookingNotificationTest extends TestCase
         $administrator = User::factory()->create(['role' => 'admin']);
         $approvedBooking = $this->createBooking($owner);
         $rejectedBooking = $this->createBooking($owner);
+        $this->configureBookingApi();
+        $bookingOwners = [
+            $approvedBooking->id => $owner->id,
+            $rejectedBooking->id => $owner->id,
+        ];
+        Http::fake(function (HttpRequest $request) use ($bookingOwners) {
+            parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
+            preg_match('~/api/bookings/(\d+)/decision$~', (string) parse_url($request->url(), PHP_URL_PATH), $matches);
+            $bookingId = (int) ($matches[1] ?? 0);
+
+            return Http::response([
+                'status' => 'S',
+                'timeStamp' => now('UTC')->format('Y-m-d H:i:s'),
+                'requestID' => $query['requestID'] ?? null,
+                'message' => 'Booking decision saved.',
+                'data' => [
+                    'bookingId' => $bookingId,
+                    'userId' => $bookingOwners[$bookingId] ?? 0,
+                    'bookingStatus' => $request['decision'],
+                ],
+            ]);
+        });
 
         $this->actingAs($administrator)
             ->from('/admin/bookings')
             ->patch('/admin/bookings/'.$approvedBooking->id, ['status' => 'approved'])
-            ->assertRedirect();
+            ->assertRedirect('/admin/bookings')
+            ->assertSessionHas('success', 'Booking decision saved and notification created.');
 
         $this->from('/admin/bookings')
             ->patch('/admin/bookings/'.$rejectedBooking->id, ['status' => 'rejected'])
-            ->assertRedirect();
+            ->assertRedirect('/admin/bookings')
+            ->assertSessionHas('success', 'Booking decision saved and notification created.');
 
-        $this->assertDatabaseHas('bookings', ['id' => $approvedBooking->id, 'status' => 'approved']);
-        $this->assertDatabaseHas('bookings', ['id' => $rejectedBooking->id, 'status' => 'rejected']);
+        // The Approval controller delegates status updates to the API; it only writes its own notifications.
+        $this->assertDatabaseHas('bookings', ['id' => $approvedBooking->id, 'status' => 'pending']);
+        $this->assertDatabaseHas('bookings', ['id' => $rejectedBooking->id, 'status' => 'pending']);
         $this->assertDatabaseHas('booking_notifications', [
             'user_id' => $owner->id,
             'booking_id' => $approvedBooking->id,
@@ -111,6 +141,108 @@ class BookingNotificationTest extends TestCase
             'user_id' => $owner->id,
             'booking_id' => $rejectedBooking->id,
             'message' => "Your booking #{$rejectedBooking->id} has been rejected.",
+        ]);
+        Http::assertSentCount(2);
+    }
+
+    public function test_booking_api_failure_does_not_create_an_approval_notification(): void
+    {
+        $owner = User::factory()->create();
+        $administrator = User::factory()->create(['role' => 'admin']);
+        $booking = $this->createBooking($owner);
+        $this->configureBookingApi();
+        Http::fake(fn () => Http::response([], 503));
+
+        $this->actingAs($administrator)
+            ->from('/admin/bookings')
+            ->patch('/admin/bookings/'.$booking->id, ['status' => 'approved'])
+            ->assertRedirect('/admin/bookings')
+            ->assertSessionHasErrors('booking');
+
+        $this->assertDatabaseHas('bookings', ['id' => $booking->id, 'status' => 'pending']);
+        $this->assertDatabaseMissing('booking_notifications', ['booking_id' => $booking->id]);
+    }
+
+    public function test_unconfirmed_success_response_does_not_create_a_notification(): void
+    {
+        $owner = User::factory()->create();
+        $administrator = User::factory()->create(['role' => 'admin']);
+        $booking = $this->createBooking($owner);
+        $this->configureBookingApi();
+        Http::fake(function (HttpRequest $request) use ($booking, $owner) {
+            parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
+
+            return Http::response([
+                'status' => 'S',
+                'timeStamp' => now('UTC')->format('Y-m-d H:i:s'),
+                'requestID' => $query['requestID'] ?? null,
+                'message' => 'Booking decision saved.',
+                'data' => [
+                    'bookingId' => $booking->id,
+                    'userId' => $owner->id,
+                    'bookingStatus' => 'rejected',
+                ],
+            ]);
+        });
+
+        $this->actingAs($administrator)
+            ->from('/admin/bookings')
+            ->patch('/admin/bookings/'.$booking->id, ['status' => 'approved'])
+            ->assertRedirect('/admin/bookings')
+            ->assertSessionHasErrors('booking');
+
+        $this->assertDatabaseMissing('booking_notifications', ['booking_id' => $booking->id]);
+    }
+
+    public function test_unsuccessful_retry_does_not_duplicate_a_notification(): void
+    {
+        $owner = User::factory()->create();
+        $administrator = User::factory()->create(['role' => 'admin']);
+        $booking = $this->createBooking($owner);
+        $this->configureBookingApi();
+        $attempt = 0;
+        Http::fake(function (HttpRequest $request) use ($booking, $owner, &$attempt) {
+            parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
+            $attempt++;
+            $payload = [
+                'status' => $attempt === 1 ? 'S' : 'F',
+                'timeStamp' => now('UTC')->format('Y-m-d H:i:s'),
+                'requestID' => $query['requestID'] ?? null,
+                'message' => $attempt === 1 ? 'Booking decision saved.' : 'Only pending bookings can be decided.',
+                'data' => $attempt === 1 ? [
+                    'bookingId' => $booking->id,
+                    'userId' => $owner->id,
+                    'bookingStatus' => 'approved',
+                ] : null,
+            ];
+
+            return Http::response($payload, $attempt === 1 ? 200 : 422);
+        });
+
+        $this->actingAs($administrator)
+            ->from('/admin/bookings')
+            ->patch('/admin/bookings/'.$booking->id, ['status' => 'approved'])
+            ->assertRedirect('/admin/bookings');
+
+        $this->from('/admin/bookings')
+            ->patch('/admin/bookings/'.$booking->id, ['status' => 'approved'])
+            ->assertRedirect('/admin/bookings')
+            ->assertSessionHasErrors('booking');
+
+        $this->assertDatabaseCount('booking_notifications', 1);
+        $this->assertDatabaseHas('booking_notifications', [
+            'user_id' => $owner->id,
+            'booking_id' => $booking->id,
+            'message' => "Your booking #{$booking->id} has been approved.",
+        ]);
+    }
+
+    private function configureBookingApi(): void
+    {
+        config([
+            'user_management.booking_endpoint' => self::API_ENDPOINT,
+            'user_management.approval_token' => self::APPROVAL_TOKEN,
+            'user_management.user_api_clients.approval' => hash('sha256', self::APPROVAL_TOKEN),
         ]);
     }
 

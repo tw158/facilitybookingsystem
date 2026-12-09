@@ -10,6 +10,7 @@
                 <option value="pending" @selected($status === 'pending')>Pending</option>
                 <option value="approved" @selected($status === 'approved')>Approved</option>
                 <option value="rejected" @selected($status === 'rejected')>Rejected</option>
+                <option value="cancelled" @selected($status === 'cancelled')>Cancelled</option>
             </select>
         </div>
         <div class="col-12 col-sm-auto">

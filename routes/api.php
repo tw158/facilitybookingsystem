@@ -1,6 +1,7 @@
 <?php
 use App\Http\Controllers\Api\UserInfoController;
 use App\Http\Controllers\Api\BookingInfoController;
+use App\Http\Controllers\Api\ApprovalBookingController;
 use App\Http\Middleware\AuthenticateUserService;
 use Illuminate\Support\Facades\Route;
 
@@ -22,4 +23,12 @@ Route::get('/users/{userId}', [UserInfoController::class, 'show'])
 Route::get('/bookings', [BookingInfoController::class, 'index'])
     ->middleware(['throttle:user-service', AuthenticateUserService::class])
     ->name('api.bookings.index');
+
+Route::middleware(['throttle:user-service', AuthenticateUserService::class,
+    \App\Http\Middleware\FacilityApiAccess::class.':approval'])->group(function () {
+    Route::get('/approval/bookings', [ApprovalBookingController::class, 'index'])
+        ->name('api.approval.bookings.index');
+    Route::patch('/bookings/{bookingId}/decision', [ApprovalBookingController::class, 'decide'])
+        ->name('api.bookings.decision');
+});
 
