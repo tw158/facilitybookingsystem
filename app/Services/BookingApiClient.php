@@ -1,40 +1,47 @@
 <?php
+
 namespace App\Services;
 
 use App\Models\User;
+use App\Support\UserBookingProof;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 
+/** User Management's HTTP consumer of the Booking Management records API. */
 final class BookingApiClient
 {
-    /**
-     * Proposed IFA only until the Booking team supplies and verifies its endpoint.
-     */
     public function forUser(User $user): array
     {
-        $endpoint = config('user_management.booking_endpoint');
-        $token = config('user_management.booking_token');
-        if (!$endpoint || !$token) {
-            return ['state' => 'pending', 'records' => []];
-        }
+        $endpoint = config('user_management.booking_endpoint') ?: rtrim((string) config('app.url'), '/').'/api/bookings';
         $unavailable = ['state' => 'unavailable', 'records' => []];
-        if (!filter_var($endpoint, FILTER_VALIDATE_URL) || !in_array(parse_url($endpoint, PHP_URL_SCHEME), ['http', 'https'], true)) {
-            return $unavailable;
-        }
-        if (app()->environment('production') && parse_url($endpoint, PHP_URL_SCHEME) !== 'https') {
+        if (!filter_var($endpoint, FILTER_VALIDATE_URL)
+            || !in_array(parse_url($endpoint, PHP_URL_SCHEME), ['http', 'https'], true)
+            || (app()->environment('production') && parse_url($endpoint, PHP_URL_SCHEME) !== 'https')) {
             return $unavailable;
         }
 
-        $requestId = (string) Str::uuid();
+        $credential = config('user_management.user_booking_token');
+        if (!is_string($credential) || strlen($credential) < 32) {
+            return $unavailable;
+        }
+
         try {
-            $response = Http::acceptJson()->withToken($token)->connectTimeout(3)->timeout(5)
-                ->withoutRedirecting()->get($endpoint, ['userId' => $user->id, 'requestID' => $requestId]);
-        } catch (ConnectionException) {
+            $requestId = (string) Str::uuid();
+            $issuedAt = time();
+            $response = Http::acceptJson()->withToken($credential)->connectTimeout(3)->timeout(5)
+                ->withoutRedirecting()->get($endpoint, [
+                    'userId' => $user->id,
+                    'requestID' => $requestId,
+                    'issuedAt' => $issuedAt,
+                    'userProof' => UserBookingProof::sign($user->id, $requestId, $issuedAt, $credential),
+                ]);
+            $body = $response->json();
+        } catch (ConnectionException|\RuntimeException $e) {
             return $unavailable;
         }
 
-        $body = $response->json();
         if (!$response->successful() || !is_array($body) || ($body['status'] ?? null) !== 'S'
             || ($body['requestID'] ?? null) !== $requestId
             || !is_string($body['timeStamp'] ?? null)
@@ -46,20 +53,33 @@ final class BookingApiClient
         $records = [];
         foreach ($body['data'] as $record) {
             if (!is_array($record) || ($record['userId'] ?? null) !== $user->id
-                || !is_int($record['bookingId'] ?? null)
+                || !is_int($record['bookingId'] ?? null) || $record['bookingId'] < 1
                 || !is_string($record['facilityName'] ?? null)
-                || !is_string($record['startTime'] ?? null)
-                || !is_string($record['endTime'] ?? null)
-                || !is_string($record['bookingStatus'] ?? null)) {
+                || !is_string($record['assignedUnitLabel'] ?? null)
+                || !in_array($record['bookingStatus'] ?? null, ['pending', 'approved', 'rejected', 'cancelled'], true)
+                || !is_string($record['startTime'] ?? null) || !is_string($record['endTime'] ?? null)
+                || !preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})$/', $record['startTime'])
+                || !preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})$/', $record['endTime'])) {
                 return $unavailable;
             }
-
-            $records[] = array_intersect_key($record, array_flip([
-                'bookingId', 'facilityName', 'startTime', 'endTime', 'bookingStatus',
-            ]));
+            try {
+                $start = CarbonImmutable::parse($record['startTime']);
+                $end = CarbonImmutable::parse($record['endTime']);
+            } catch (\Throwable $e) {
+                return $unavailable;
+            }
+            if ($end <= $start) {
+                return $unavailable;
+            }
+            $records[] = [
+                'id' => $record['bookingId'],
+                'facilityName' => $record['facilityName'],
+                'assignedUnitLabel' => $record['assignedUnitLabel'],
+                'startsAt' => $start->setTimezone('Asia/Kuala_Lumpur'),
+                'endsAt' => $end->setTimezone('Asia/Kuala_Lumpur'),
+                'status' => $record['bookingStatus'],
+            ];
         }
-
         return ['state' => 'success', 'records' => $records];
     }
 }
-

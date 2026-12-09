@@ -58,11 +58,13 @@
         </div>
         <div class="col-sm-auto"><button type="submit" class="btn btn-outline-primary">Filter</button></div>
     </form>
-    @if(count($records) === 0)
+    @if($bookingState !== 'success')
+        <div class="alert alert-warning mb-0" role="alert">Booking history is temporarily unavailable. Please try again later.</div>
+    @elseif(count($records) === 0)
         <div class="text-center py-4"><span class="soft-icon mx-auto mb-3"><i class="bx bx-calendar-x"></i></span><h2 class="h5 mb-2">{{ $status ? 'No bookings match this status' : 'No bookings yet' }}</h2><p class="text-body-secondary mb-0">{{ $status ? 'Select another status to see more bookings.' : 'Your upcoming reservations will appear here.' }}</p></div>
     @else
         <div class="table-responsive"><table class="table table-hover align-middle mb-0"><thead class="table-light"><tr><th scope="col">Booking ID</th><th scope="col">Facility</th><th scope="col">Start</th><th scope="col">End</th><th scope="col">Status</th><th scope="col"></th></tr></thead>
-        <tbody>@foreach($records as $record)<tr><td>#{{ $record->id }}</td><td class="fw-semibold">{{ $record->facility->name ?? 'Facility #'.$record->facility_id }}<small class="d-block text-body-secondary">{{ $record->assignedUnitLabel() }}</small></td><td>{{ $record->starts_at->copy()->setTimezone(\App\Support\FacilityInput::VENUE_TIMEZONE)->format('d M Y H:i') }}</td><td>{{ $record->ends_at->copy()->setTimezone(\App\Support\FacilityInput::VENUE_TIMEZONE)->format('d M Y H:i') }}</td><td><span class="booking-status status-{{ $record->status }}">{{ ucfirst($record->status) }}</span></td><td>@if(in_array($record->status, ['pending', 'approved']) && $record->starts_at->isFuture())<form method="POST" action="{{ route('bookings.cancel', $record) }}">@csrf @method('PATCH')<button class="btn btn-sm btn-outline-danger">Cancel</button></form>@endif</td></tr>@endforeach</tbody></table></div>
+        <tbody>@foreach($records as $record)<tr><td>#{{ $record['id'] }}</td><td class="fw-semibold">{{ $record['facilityName'] }}<small class="d-block text-body-secondary">{{ $record['assignedUnitLabel'] }}</small></td><td>{{ $record['startsAt']->format('d M Y H:i') }}</td><td>{{ $record['endsAt']->format('d M Y H:i') }}</td><td><span class="booking-status status-{{ $record['status'] }}">{{ ucfirst($record['status']) }}</span></td><td>@if(in_array($record['status'], ['pending', 'approved']) && $record['startsAt']->isFuture())<form method="POST" action="{{ route('bookings.cancel', $record['id']) }}">@csrf @method('PATCH')<button class="btn btn-sm btn-outline-danger">Cancel</button></form>@endif</td></tr>@endforeach</tbody></table></div>
     @endif
 </div>
 @endsection

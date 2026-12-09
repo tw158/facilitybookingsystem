@@ -12,6 +12,22 @@ class UserManagementTest extends TestCase
 {
     use RefreshDatabase;
 
+    private function fakeEmptyBookingHistory(): void
+    {
+        $this->configureBookingHistoryToken();
+        Http::fake(fn ($request) => Http::response([
+            'status' => 'S', 'timeStamp' => now('UTC')->format('Y-m-d H:i:s'),
+            'requestID' => $request['requestID'], 'data' => [],
+        ]));
+    }
+
+    private function configureBookingHistoryToken(): void
+    {
+        $credential = str_repeat('test-user-booking-token-', 2);
+        config(['user_management.user_booking_token' => $credential,
+            'user_management.user_api_clients.user' => hash('sha256', $credential)]);
+    }
+
     private function registration(array $overrides = []): array
     {
         return array_merge([
@@ -66,6 +82,7 @@ class UserManagementTest extends TestCase
         $this->get('/login')->assertOk()->assertSee('Welcome back');
         $this->post('/login', ['email' => $user->email, 'password' => 'password'])->assertRedirect('/dashboard');
         $this->assertAuthenticatedAs($user);
+        $this->fakeEmptyBookingHistory();
         $this->get('/dashboard')->assertOk()->assertSee($user->name);
         $this->post('/logout')->assertRedirect('/login');
         $this->assertGuest();
@@ -137,6 +154,7 @@ class UserManagementTest extends TestCase
     public function test_member_roles_have_own_profile_and_booking_access_but_not_administration(): void
     {
         $target = User::factory()->create();
+        $this->fakeEmptyBookingHistory();
         foreach (['student', 'lecturer'] as $role) {
             $member = User::factory()->create(['role' => $role]);
             $this->actingAs($member)->get('/profile')->assertOk();
@@ -200,26 +218,28 @@ class UserManagementTest extends TestCase
         $this->getJson('/api/users/123?requestID='.Str::uuid(), $headers)->assertNotFound()->assertJsonPath('status', 'F')->assertJsonStructure(['timeStamp']);
     }
 
-    public function test_booking_client_is_pending_without_real_configuration(): void
+    public function test_booking_client_reports_unavailable_without_valid_http_response(): void
     {
         Http::fake();
-        config(['user_management.booking_endpoint' => null, 'user_management.booking_token' => null]);
-        $this->assertSame('pending', app(\App\Services\BookingApiClient::class)->forUser(User::factory()->create())['state']);
+        config(['user_management.booking_endpoint' => null, 'user_management.user_booking_token' => null]);
+        $this->assertSame('unavailable', app(\App\Services\BookingApiClient::class)->forUser(User::factory()->create())['state']);
         Http::assertNothingSent();
     }
 
     public function test_booking_client_handles_proposed_shape_with_mocked_service_only(): void
     {
         $user = User::factory()->create();
-        config(['user_management.booking_endpoint' => 'https://booking.example.test/api/bookings', 'user_management.booking_token' => 'fixture-booking-token']);
+        $this->configureBookingHistoryToken();
+        config(['user_management.booking_endpoint' => 'https://booking.example.test/api/bookings']);
         Http::fake(function ($request) use ($user) {
             parse_str(parse_url($request->url(), PHP_URL_QUERY), $query);
             $this->assertSame((string) $user->id, $query['userId']);
             $this->assertTrue(Str::isUuid($query['requestID']));
-            $this->assertTrue($request->hasHeader('Authorization', 'Bearer fixture-booking-token'));
+            $this->assertTrue($request->hasHeader('Authorization', 'Bearer '.config('user_management.user_booking_token')));
+            $this->assertSame(\App\Support\UserBookingProof::sign($user->id, $query['requestID'], (int) $query['issuedAt'], config('user_management.user_booking_token')), $query['userProof']);
             return Http::response([
                 'status' => 'S', 'timeStamp' => '2026-12-02 00:00:00', 'requestID' => $query['requestID'],
-                'data' => [['bookingId' => 10, 'userId' => $user->id, 'facilityName' => 'Example Court', 'startTime' => '2026-12-02 09:00:00', 'endTime' => '2026-12-02 10:00:00', 'bookingStatus' => 'Approved']],
+                'data' => [['bookingId' => 10, 'userId' => $user->id, 'facilityName' => 'Example Court', 'assignedUnitLabel' => 'Court 1', 'startTime' => '2026-12-02T09:00:00+08:00', 'endTime' => '2026-12-02T10:00:00+08:00', 'bookingStatus' => 'approved']],
             ]);
         });
         $result = app(\App\Services\BookingApiClient::class)->forUser($user);
@@ -230,7 +250,8 @@ class UserManagementTest extends TestCase
 
     public function test_booking_client_reports_service_failure(): void
     {
-        config(['user_management.booking_endpoint' => 'https://booking.example.test/api/bookings', 'user_management.booking_token' => 'fixture-booking-token']);
+        $this->configureBookingHistoryToken();
+        config(['user_management.booking_endpoint' => 'https://booking.example.test/api/bookings']);
         Http::fake(['https://booking.example.test/*' => Http::response([], 503)]);
         $this->assertSame('unavailable', app(\App\Services\BookingApiClient::class)->forUser(User::factory()->create())['state']);
     }
@@ -239,12 +260,13 @@ class UserManagementTest extends TestCase
     {
         $user = User::factory()->create();
         $other = User::factory()->create();
-        config(['user_management.booking_endpoint' => 'https://booking.example.test/api/bookings', 'user_management.booking_token' => 'fixture-booking-token']);
+        $this->configureBookingHistoryToken();
+        config(['user_management.booking_endpoint' => 'https://booking.example.test/api/bookings']);
         Http::fake(function ($request) use ($other) {
             parse_str(parse_url($request->url(), PHP_URL_QUERY), $query);
             return Http::response([
                 'status' => 'S', 'timeStamp' => '2026-12-02 00:00:00', 'requestID' => $query['requestID'],
-                'data' => [['bookingId' => 10, 'userId' => $other->id, 'facilityName' => 'Other Account Court', 'startTime' => '2026-12-02 09:00:00', 'endTime' => '2026-12-02 10:00:00', 'bookingStatus' => 'Approved']],
+                'data' => [['bookingId' => 10, 'userId' => $other->id, 'facilityName' => 'Other Account Court', 'assignedUnitLabel' => 'Court 1', 'startTime' => '2026-12-02T09:00:00+08:00', 'endTime' => '2026-12-02T10:00:00+08:00', 'bookingStatus' => 'approved']],
             ]);
         });
         $result = app(\App\Services\BookingApiClient::class)->forUser($user);

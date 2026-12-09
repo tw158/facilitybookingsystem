@@ -4,26 +4,29 @@ namespace App\Http\Controllers;
 
 use App\Models\Booking;
 use App\Models\Facility;
+use App\Services\BookingApiClient;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 class DashboardController extends Controller
 {
-    public function __invoke(Request $request): View
+    public function __invoke(Request $request, BookingApiClient $bookingApi): View
     {
         $user = $request->user();
         $stats = [];
 
         if ($user->can('view-own-bookings')) {
+            $response = $bookingApi->forUser($user);
+            $bookings = $response['state'] === 'success' ? $response['records'] : null;
             $stats[] = [
                 'label' => 'Pending requests',
-                'count' => $user->bookings()->where('status', 'pending')->count(),
+                'count' => is_array($bookings) ? count(array_filter($bookings, fn ($b) => $b['status'] === 'pending')) : null,
                 'url' => route('bookings.mine', ['status' => 'pending']),
                 'icon' => 'time-five',
             ];
             $stats[] = [
                 'label' => 'Upcoming approved bookings',
-                'count' => $user->bookings()->where('status', 'approved')->where('starts_at', '>', now())->count(),
+                'count' => is_array($bookings) ? count(array_filter($bookings, fn ($b) => $b['status'] === 'approved' && $b['startsAt']->isFuture())) : null,
                 'url' => route('bookings.mine', ['status' => 'approved']),
                 'icon' => 'calendar-check',
             ];
