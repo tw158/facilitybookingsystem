@@ -11,20 +11,38 @@ class DatabaseSeeder extends Seeder
 {
     use WithoutModelEvents;
 
-    /**
-     * Seed the application's database.
-     */
     public function run(): void
     {
-        // An explicit password is required for a new admin. Re-running seeds never changes an existing account.
-        if ($password = env('SEED_ADMIN_PASSWORD')) {
-            User::firstOrCreate(['email' => env('SEED_ADMIN_EMAIL', 'admin@example.test')], [
-                'name' => 'System Administrator', 'university_id' => 'ADMIN001', 'phone' => '0000000000',
-                'password' => $password, 'role' => 'admin', 'status' => 'active',
-            ]);
+        // Create admin only when password is provided.
+        $password = env('SEED_ADMIN_PASSWORD');
+        $email = env('SEED_ADMIN_EMAIL', 'admin@example.test');
+
+        if ($password && !User::where('email', $email)->exists()) {
+            $admin = new User();
+
+            $admin->name = 'System Administrator';
+            $admin->email = $email;
+            $admin->university_id = 'ADMIN001';
+            $admin->phone = '0000000000';
+            $admin->password = $password;
+            $admin->role = 'admin';
+            $admin->status = 'active';
+
+            $admin->save();
         }
-        foreach ([['Discussion Room A','Discussion room',8,'Block A Level 2'],['Seminar Room 1','Seminar room',40,'Block B Level 1'],['Sports Hall','Sports facility',120,'Sports Complex']] as [$name,$type,$capacity,$location]) {
-            Facility::firstOrCreate(['name'=>$name], compact('type','capacity','location'));
+
+        // Create sample facilities if they do not exist.
+        $facilities = [
+            ['Discussion Room A', 'Discussion room', 8, 'Block A Level 2'],
+            ['Seminar Room 1', 'Seminar room', 40, 'Block B Level 1'],
+            ['Sports Hall', 'Sports facility', 120, 'Sports Complex'],
+        ];
+
+        foreach ($facilities as [$name, $type, $capacity, $location]) {
+            Facility::firstOrCreate(
+                ['name' => $name],
+                compact('type', 'capacity', 'location')
+            );
         }
     }
 }

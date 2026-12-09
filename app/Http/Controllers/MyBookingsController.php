@@ -1,8 +1,9 @@
 <?php
+
 namespace App\Http\Controllers;
 
-use App\Models\Booking;
 use App\Models\Facility;
+use App\Services\BookingApiClient;
 use App\Support\FacilityInput;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
@@ -10,7 +11,7 @@ use Illuminate\Support\Facades\Validator;
 
 class MyBookingsController extends Controller
 {
-    public function index(Request $request)
+    public function index(Request $request, BookingApiClient $bookingApi)
     {
         $selection = Validator::make($request->query(), [
             'facility_id' => ['required', 'integer', 'min:1'],
@@ -21,6 +22,8 @@ class MyBookingsController extends Controller
         $slot = null;
         if ($selection->passes()) {
             $data = $selection->validated();
+            // This facility selection is part of Booking's submission form; its
+            // history listing, below, consumes the Booking REST API exclusively.
             $facility = Facility::where('is_active', true)->find((int) $data['facility_id']);
             $unit = (int) ($data['unit_number'] ?? 0);
             if ($facility && (!$facility->requiresUnitSelection() || ($unit >= 1 && $unit <= $facility->unit_count))) {
@@ -41,17 +44,27 @@ class MyBookingsController extends Controller
         ];
         $status = $request->query('status');
         $status = is_string($status) && isset($statuses[$status]) ? $status : null;
-        $records = Booking::query()->with('facility')
-            ->where('user_id', $request->user()->id)
-            ->when($status, fn ($query) => $query->where('status', $status))
-            ->latest('starts_at')->get();
-        $now = now();
-        [$upcoming, $history] = $records->partition(fn (Booking $booking) =>
-            $booking->starts_at > $now && in_array($booking->status, ['pending', 'approved'], true)
-        );
+
+        $result = $bookingApi->forUser($request->user());
+        $records = $result['records'];
+        if ($result['state'] === 'success') {
+            if ($status !== null) {
+                $records = array_values(array_filter($records, fn (array $record) => $record['status'] === $status));
+            }
+            usort($records, fn (array $a, array $b) => $b['startsAt']->getTimestamp() <=> $a['startsAt']->getTimestamp());
+            $now = now();
+            $upcoming = array_values(array_filter($records, fn (array $record) =>
+                $record['startsAt'] > $now && in_array($record['status'], ['pending', 'approved'], true)
+            ));
+            $history = array_values(array_filter($records, fn (array $record) =>
+                !($record['startsAt'] > $now && in_array($record['status'], ['pending', 'approved'], true))
+            ));
+            $records = array_merge(array_reverse($upcoming), $history);
+        }
 
         return view('bookings.mine', [
-            'records' => $upcoming->reverse()->concat($history),
+            'records' => $records,
+            'bookingState' => $result['state'],
             'statuses' => $statuses,
             'status' => $status,
             'notifications' => $request->user()->bookingNotifications()->latest()->take(5)->get(),
@@ -59,4 +72,3 @@ class MyBookingsController extends Controller
         ]);
     }
 }
-

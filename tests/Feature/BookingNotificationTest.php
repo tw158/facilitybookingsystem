@@ -20,6 +20,13 @@ class BookingNotificationTest extends TestCase
 
     public function test_members_see_their_own_unread_count_and_administrators_are_excluded(): void
     {
+        $credential = str_repeat('test-notification-booking-history-', 2);
+        config(['user_management.user_booking_token' => $credential,
+            'user_management.user_api_clients.user' => hash('sha256', $credential)]);
+        Http::fake(fn ($request) => Http::response([
+            'status' => 'S', 'timeStamp' => now('UTC')->format('Y-m-d H:i:s'),
+            'requestID' => $request['requestID'], 'data' => [],
+        ]));
         $student = User::factory()->create(['role' => 'student']);
         $lecturer = User::factory()->create(['role' => 'lecturer']);
         $administrator = User::factory()->create(['role' => 'admin']);

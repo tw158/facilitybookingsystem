@@ -33,7 +33,7 @@
                                 <h3 class="dashboard-stat-label">
                                     <a class="stretched-link" href="{{ $stat['url'] }}">{{ $stat['label'] }}</a>
                                 </h3>
-                                <p class="dashboard-stat-value mb-0">{{ number_format($stat['count']) }}</p>
+                                <p class="dashboard-stat-value mb-0">{{ $stat['count'] === null ? '—' : number_format($stat['count']) }}</p>
                             </div>
                             <i class="bx bx-right-arrow-alt dashboard-link-arrow" aria-hidden="true"></i>
                         </article>

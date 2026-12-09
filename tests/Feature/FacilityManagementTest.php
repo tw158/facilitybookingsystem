@@ -13,12 +13,16 @@ class FacilityManagementTest extends TestCase {
     use RefreshDatabase;
     protected function setUp(): void {
         parent::setUp();
+        $credential = str_repeat('test-facility-booking-history-', 2);
+        config(['user_management.user_booking_token' => $credential,
+            'user_management.user_api_clients.user' => hash('sha256', $credential)]);
         // These existing Facility tests isolate User API verification; BookingFacadeTest covers it.
         $this->app->bind(UserApiClient::class, fn () => new class extends UserApiClient {
             public function verifyRequester(User $requester): void {}
         });
         Http::fake(function ($request) {
             if (str_contains($request->url(), '/api/facilities/')) return $this->facilityApiResponse($request);
+            if (str_contains($request->url(), '/api/bookings?')) return $this->bookingHistoryResponse($request);
             $from = \Carbon\CarbonImmutable::parse($request['from']);
             $to = \Carbon\CarbonImmutable::parse($request['to']);
             $records = Booking::where('facility_id', $request['facilityId'])
@@ -33,6 +37,19 @@ class FacilityManagementTest extends TestCase {
                     'bookingStatus' => $booking->status,
                 ])->all()]);
         });
+    }
+    private function bookingHistoryResponse($request) {
+        $userId = (int) $request['userId'];
+        $records = Booking::with('facility')->where('user_id', $userId)->orderByDesc('starts_at')->get();
+        return Http::response(['status' => 'S', 'requestID' => $request['requestID'],
+            'timeStamp' => now('UTC')->format('Y-m-d H:i:s'), 'data' => $records->map(fn ($booking) => [
+                'bookingId' => $booking->id, 'userId' => $booking->user_id,
+                'facilityName' => $booking->facility?->name ?? 'Facility #'.$booking->facility_id,
+                'assignedUnitLabel' => $booking->assignedUnitLabel(),
+                'startTime' => $booking->starts_at->copy()->setTimezone('Asia/Kuala_Lumpur')->toIso8601String(),
+                'endTime' => $booking->ends_at->copy()->setTimezone('Asia/Kuala_Lumpur')->toIso8601String(),
+                'bookingStatus' => $booking->status,
+            ])->all()]);
     }
     private function facilityApiResponse($request) {
         preg_match('~/api/facilities/(\d+)~',$request->url(),$parts);
@@ -65,8 +82,9 @@ class FacilityManagementTest extends TestCase {
     private function emptySchedule(): void {
         Http::swap(new \Illuminate\Http\Client\Factory()); Http::fake(fn($r)=>
             str_contains($r->url(), '/api/facilities/') ? $this->facilityApiResponse($r)
+                : (str_contains($r->url(), '/api/bookings?') ? $this->bookingHistoryResponse($r)
                 : Http::response(['status'=>'S','requestID'=>$r['requestID'],
-                    'timeStamp'=>now('UTC')->format('Y-m-d H:i:s'),'data'=>[]]));
+                    'timeStamp'=>now('UTC')->format('Y-m-d H:i:s'),'data'=>[]])));
     }
     public function test_admin_creates_updates_description_and_validates(): void {
         $this->actingAs($this->user())->post('/admin/facilities',$this->data())->assertSessionHasNoErrors();
