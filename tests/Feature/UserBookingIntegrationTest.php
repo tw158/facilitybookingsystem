@@ -195,6 +195,36 @@ class UserBookingIntegrationTest extends TestCase
             ->assertSee('—');
     }
 
+    public function test_past_approved_rejected_and_cancelled_bookings_remain_visible(): void
+    {
+        $user = User::factory()->create(['role' => 'student']);
+        $records = [];
+        foreach (['approved', 'rejected', 'cancelled'] as $index => $status) {
+            $start = now()->subDays($index + 2)->setTimezone('Asia/Kuala_Lumpur');
+            $records[] = [
+                'bookingId' => 100 + $index,
+                'userId' => $user->id,
+                'facilityName' => 'Historical Room '.$status,
+                'assignedUnitLabel' => 'Room '.($index + 1),
+                'startTime' => $start->toIso8601String(),
+                'endTime' => $start->copy()->addHour()->toIso8601String(),
+                'bookingStatus' => $status,
+            ];
+        }
+        Http::fake(fn ($request) => Http::response([
+            'status' => 'S', 'timeStamp' => now('UTC')->format('Y-m-d H:i:s'),
+            'requestID' => $request['requestID'], 'data' => $records,
+        ]));
+
+        $page = $this->actingAs($user)->get('/my-bookings')->assertOk();
+        foreach (['approved', 'rejected', 'cancelled'] as $index => $status) {
+            $page->assertSee('Historical Room '.$status)->assertSee('#'.(100 + $index));
+        }
+        $page->assertDontSee('>Cancel</button>', false);
+        $this->get('/my-bookings?status=rejected')->assertOk()
+            ->assertSee('Historical Room rejected')->assertDontSee('Historical Room approved');
+    }
+
     public function test_valid_empty_api_result_displays_no_bookings(): void
     {
         $user = User::factory()->create(['role' => 'student']);

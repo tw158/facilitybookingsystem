@@ -8,16 +8,19 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class Facility extends Model {
     use SoftDeletes;
     public const TYPES = ['Discussion room','Seminar room','Meeting room','Sports facility','Individual study room'];
-    public const SPORT_TYPES = ['Badminton','Basketball','Futsal','Volleyball','Tennis','Table tennis','Squash'];
-    protected $fillable = ['name','type','sport_type','capacity','unit_count','location','description','photo_path','is_active','archive_reason','archived_by','operating_days','opening_time','closing_time','slot_minutes','amenities','booking_rules'];
-    protected $attributes = ['unit_count' => 1];
+    public const SPORT_TYPES = ['Badminton','Basketball','Futsal','Volleyball','Tennis','Table tennis','Squash','Swimming','Gym'];
+    public const BOOKING_MODES = ['exclusive', 'shared_capacity'];
+    public const SHARED_SPORT_TYPES = ['Swimming', 'Gym'];
+    protected $fillable = ['name','type','sport_type','booking_mode','capacity','unit_count','location','description','photo_path','is_active','archive_reason','archived_by','operating_days','opening_time','closing_time','slot_minutes','amenities','booking_rules'];
+    protected $attributes = ['unit_count' => 1, 'booking_mode' => 'exclusive'];
     protected function casts(): array { return ['is_active'=>'boolean', 'unit_count'=>'integer', 'operating_days'=>'array', 'slot_minutes'=>'integer']; }
-    public function unitLabel(): string { return $this->sport_type === 'Table tennis' ? 'Table' : ($this->type === 'Sports facility' ? 'Court' : 'Room'); }
+    public function isSharedCapacity(): bool { return $this->booking_mode === 'shared_capacity'; }
+    public function unitLabel(): string { return $this->isSharedCapacity() ? 'Personal space' : ($this->sport_type === 'Table tennis' ? 'Table' : ($this->type === 'Sports facility' ? 'Court' : 'Room')); }
     public function requiresUnitSelection(): bool
     {
-        return $this->unit_count > 1
+        return !$this->isSharedCapacity() && ($this->unit_count > 1
             || ($this->type === 'Sports facility'
-                && ($this->sport_type === 'Badminton' || str_contains(strtolower($this->name), 'badminton')));
+                && ($this->sport_type === 'Badminton' || str_contains(strtolower($this->name), 'badminton'))));
     }
     public function bookings(): HasMany { return $this->hasMany(Booking::class); }
     public function maintenancePeriods(): HasMany { return $this->hasMany(FacilityMaintenancePeriod::class); }

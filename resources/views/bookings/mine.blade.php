@@ -25,7 +25,7 @@
         <input type="hidden" name="starts_at" value="{{ $slot['start']->format('Y-m-d\TH:i') }}">
         <input type="hidden" name="ends_at" value="{{ $slot['end']->format('Y-m-d\TH:i') }}">
         <dl class="col-12 row g-2 mb-0">
-            <div class="col-md-4"><dt>Facility</dt><dd class="mb-0">{{ $slot['facility']->name }}{{ $slot['unit'] ? ' · '.$slot['facility']->unitLabel().' '.$slot['unit'] : '' }} ({{ $slot['facility']->location }})</dd></div>
+            <div class="col-md-4"><dt>Facility</dt><dd class="mb-0">{{ $slot['facility']->name }}{{ $slot['unit'] ? ' · '.$slot['facility']->unitLabel().' '.$slot['unit'] : '' }} ({{ $slot['facility']->location }})@if($slot['facility']->isSharedCapacity())<small class="d-block">{{ $slot['facility']->sport_type }} · Personal reservation · 1 person</small>@endif</dd></div>
             <div class="col-md-4"><dt>Start</dt><dd class="mb-0">{{ $slot['start']->format('d M Y, g:i A') }}</dd></div>
             <div class="col-md-4"><dt>End</dt><dd class="mb-0">{{ $slot['end']->format('d M Y, g:i A') }}</dd></div>
         </dl>
@@ -64,7 +64,7 @@
         <div class="text-center py-4"><span class="soft-icon mx-auto mb-3"><i class="bx bx-calendar-x"></i></span><h2 class="h5 mb-2">{{ $status ? 'No bookings match this status' : 'No bookings yet' }}</h2><p class="text-body-secondary mb-0">{{ $status ? 'Select another status to see more bookings.' : 'Your upcoming reservations will appear here.' }}</p></div>
     @else
         <div class="table-responsive"><table class="table table-hover align-middle mb-0"><thead class="table-light"><tr><th scope="col">Booking ID</th><th scope="col">Facility</th><th scope="col">Start</th><th scope="col">End</th><th scope="col">Status</th><th scope="col"></th></tr></thead>
-        <tbody>@foreach($records as $record)<tr><td>#{{ $record['id'] }}</td><td class="fw-semibold">{{ $record['facilityName'] }}<small class="d-block text-body-secondary">{{ $record['assignedUnitLabel'] }}</small></td><td>{{ $record['startsAt']->format('d M Y H:i') }}</td><td>{{ $record['endsAt']->format('d M Y H:i') }}</td><td><span class="booking-status status-{{ $record['status'] }}">{{ ucfirst($record['status']) }}</span></td><td>@if(in_array($record['status'], ['pending', 'approved']) && $record['startsAt']->isFuture())<form method="POST" action="{{ route('bookings.cancel', $record['id']) }}">@csrf @method('PATCH')<button class="btn btn-sm btn-outline-danger">Cancel</button></form>@endif</td></tr>@endforeach</tbody></table></div>
+        <tbody>@foreach($records as $record)<tr><td>#{{ $record['id'] }}</td><td class="fw-semibold">{{ $record['facilityName'] }}<small class="d-block text-body-secondary">@if(($record['bookingMode'] ?? 'exclusive') === 'shared_capacity'){{ $record['sportType'] ? $record['sportType'].' · ' : '' }}Personal reservation · 1 person @else {{ $record['assignedUnitLabel'] }} @endif</small></td><td>{{ $record['startsAt']->format('d M Y H:i') }}</td><td>{{ $record['endsAt']->format('d M Y H:i') }}</td><td><span class="booking-status status-{{ $record['status'] }}">{{ ucfirst($record['status']) }}</span></td><td>@if(in_array($record['status'], ['pending', 'approved']) && $record['startsAt']->isFuture())<form method="POST" action="{{ route('bookings.cancel', $record['id']) }}">@csrf @method('PATCH')<button class="btn btn-sm btn-outline-danger">Cancel</button></form>@endif</td></tr>@endforeach</tbody></table></div>
     @endif
 </div>
 @endsection

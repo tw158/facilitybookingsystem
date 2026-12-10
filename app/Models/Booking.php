@@ -14,6 +14,7 @@ class Booking extends Model
     protected function casts(): array { return ['starts_at' => 'datetime', 'ends_at' => 'datetime', 'unit_number' => 'integer']; }
     public function assignedUnitLabel(): string
     {
+        if ($this->facility?->isSharedCapacity()) return 'Personal reservation · 1 person';
         return ($this->facility?->unitLabel() ?? 'Unit').' '.$this->unit_number;
     }
     public function user(): BelongsTo { return $this->belongsTo(User::class); }

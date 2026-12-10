@@ -12,7 +12,7 @@ final class RoleAccess
         }
 
         $strategy = match ($user->role) {
-            'student', 'lecturer' => new MemberPermissions(),
+            'student' => new MemberPermissions(),
             'admin' => new AdministratorPermissions(),
             default => null,
         };

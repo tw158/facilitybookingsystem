@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class User extends Authenticatable
 {
+    public const ROLES = ['student', 'admin'];
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
 

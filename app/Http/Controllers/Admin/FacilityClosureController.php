@@ -30,6 +30,9 @@ class FacilityClosureController extends Controller {
         DB::transaction(function () use ($facility,$data,$request,$reason,$from,$to) {
             $locked = Facility::whereKey($facility->id)->lockForUpdate()->firstOrFail();
             $unit = isset($data['unit_number']) ? (int) $data['unit_number'] : null;
+            if ($locked->isSharedCapacity() && $unit !== null) throw ValidationException::withMessages([
+                'unit_number'=>'Close the whole shared-capacity facility, not an internal unit.',
+            ]);
             if ($unit !== null && $unit > $locked->unit_count) throw ValidationException::withMessages(['unit_number'=>'Choose an existing room or court.']);
             $conflicts = $locked->bookings()->whereIn('status',['pending','approved'])
                 ->where('ends_at','>',$from);

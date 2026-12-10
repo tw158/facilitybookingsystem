@@ -20,7 +20,7 @@
     @else
         <form method="POST" action="{{ route('admin.users.update', $user) }}">@csrf @method('PATCH')
             <div class="row g-3">
-                <div class="col-sm-6"><label class="form-label" for="role">Role</label><select class="form-select" name="role" id="role">@foreach(['student','lecturer','admin'] as $role)<option value="{{ $role }}" @selected(old('role', $user->role) === $role)>{{ $role === 'admin' ? 'Administrator' : ucfirst($role) }}</option>@endforeach</select></div>
+                <div class="col-sm-6"><label class="form-label" for="role">Role</label><select class="form-select" name="role" id="role">@foreach(\App\Models\User::ROLES as $role)<option value="{{ $role }}" @selected(old('role', $user->role) === $role)>{{ $role === 'admin' ? 'Administrator' : ucfirst($role) }}</option>@endforeach</select></div>
                 <div class="col-sm-6"><label class="form-label" for="status">Account status</label><select class="form-select" name="status" id="status">@foreach(['active','inactive'] as $status)<option value="{{ $status }}" @selected(old('status', $user->status) === $status)>{{ ucfirst($status) }}</option>@endforeach</select></div>
             </div>
             <p class="form-text my-3">Inactive accounts cannot sign in or access restricted pages.</p>

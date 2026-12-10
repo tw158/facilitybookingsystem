@@ -1,4 +1,6 @@
 @php($replay = old('modal') === $modalId)
+@php($selectedSport = $replay ? old('sport_type') : $facility?->sport_type)
+@php($shared = in_array($selectedSport, \App\Models\Facility::SHARED_SPORT_TYPES, true))
 <input type="hidden" name="modal" value="{{ $modalId }}">
 <div class="row g-3">
 @foreach(['name'=>'Facility name','location'=>'Location'] as $field=>$label)
@@ -19,16 +21,24 @@
     </select>
     @if($replay) @error('sport_type')<div class="invalid-feedback">{{ $message }}</div>@enderror @endif
 </div>
-<div class="col-md-6"><label class="form-label" for="{{ $modalId }}-capacity">Capacity <span aria-hidden="true">*</span></label>
+<div class="col-md-6"><label class="form-label" for="{{ $modalId }}-booking-mode">Booking Mode</label>
+<select id="{{ $modalId }}-booking-mode" name="booking_mode" class="form-select @if($replay && $errors->has('booking_mode')) is-invalid @endif">
+<option value="exclusive" @selected(!$shared)>Exclusive Booking</option><option value="shared_capacity" @selected($shared)>Shared Capacity Booking</option></select>
+<div class="form-text">Swimming and Gym use Shared Capacity Booking; other facilities use Exclusive Booking.</div>
+@if($replay) @error('booking_mode')<div class="invalid-feedback">{{ $message }}</div>@enderror @endif</div>
+<div class="col-md-6"><label class="form-label" data-capacity-label for="{{ $modalId }}-capacity">{{ $shared ? 'Maximum People per Time Slot' : 'Capacity per court or room' }} <span aria-hidden="true">*</span></label>
 <input id="{{ $modalId }}-capacity" name="capacity" type="number" min="1" max="10000" step="1" required class="form-control @if($replay && $errors->has('capacity')) is-invalid @endif" value="{{ $replay ? old('capacity') : $facility?->capacity }}">
 @if($replay) @error('capacity')<div class="invalid-feedback">{{ $message }}</div>@enderror @endif</div>
-<div class="col-md-6">
+<div class="col-md-6" data-exclusive-only @if($shared) hidden @endif>
     <label class="form-label" for="{{ $modalId }}-unit-count">Number of courts or rooms</label>
-    <input id="{{ $modalId }}-unit-count" name="unit_count" type="number" min="1" max="100" required
+    <input id="{{ $modalId }}-unit-count" name="unit_count" type="number" min="1" max="100" @if($shared) disabled @else required @endif
         class="form-control @if($replay && $errors->has('unit_count')) is-invalid @endif"
         value="{{ $replay ? old('unit_count', $facility?->unit_count ?? 1) : ($facility?->unit_count ?? 1) }}">
     <div class="form-text">Enter how many interchangeable spaces can be booked at the same time.</div>
     @if($replay) @error('unit_count')<div class="invalid-feedback">{{ $message }}</div>@enderror @endif
+</div>
+<div class="col-12" data-shared-only @unless($shared) hidden @endunless>
+    <div class="alert alert-info mb-0">One person per booking. Student only. Guests are not permitted. Set the maximum people allowed in each time slot above.</div>
 </div>
 <div class="col-md-6"><label class="form-label" for="{{ $modalId }}-is_active">Status <span aria-hidden="true">*</span></label><select name="is_active" id="{{ $modalId }}-is_active" class="form-select" required>
 @php($active = $replay ? old('is_active') : ($facility?->is_active ?? true))

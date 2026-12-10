@@ -78,6 +78,7 @@ CREATE TABLE `facilities` (
   `name` varchar(255) NOT NULL,
   `type` varchar(255) NOT NULL,
   `sport_type` varchar(40) DEFAULT NULL,
+  `booking_mode` varchar(24) NOT NULL DEFAULT 'exclusive',
   `capacity` smallint(5) unsigned NOT NULL,
   `location` varchar(255) NOT NULL,
   `description` text DEFAULT NULL,
@@ -259,4 +260,5 @@ INSERT INTO `migrations` (`migration`, `batch`) VALUES
 ('2026_12_07_000002_add_reservable_units',4),
 ('2026_12_07_000003_add_facility_classification',5),
 ('2026_12_07_000004_add_facility_hours',5),
-('2026_12_07_000005_create_facility_closures',6);
+('2026_12_07_000005_create_facility_closures',6),
+('2026_12_10_000001_add_facility_booking_mode',7);

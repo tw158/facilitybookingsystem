@@ -31,7 +31,7 @@ class LoginController extends Controller
         }
 
         if (!Auth::attempt(['email' => $email, 'password' => $input['password'], 'status' => 'active',
-            fn ($query) => $query->whereIn('role', ['student', 'lecturer', 'admin'])])) {
+            fn ($query) => $query->whereIn('role', \App\Models\User::ROLES)])) {
             RateLimiter::hit($key, 60);
             throw ValidationException::withMessages([
                 'email' => 'Invalid email or password, or the account is unavailable.',

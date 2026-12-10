@@ -8,15 +8,16 @@
         <img class="facility-detail-photo" src="{{ route($photoRoute,$facility) }}" alt="{{ $facility->name }}">
     </div>
 @endif
-<div class="card-body"><div class="d-flex flex-wrap justify-content-between gap-3"><div><span class="section-label">Facility details</span><h1 class="h3 mb-2">{{ $facility->name }}</h1><div class="facility-meta"><span><i class="bx bx-category" aria-hidden="true"></i>{{ $facility->type }}@if($facility->sport_type) · {{ $facility->sport_type }}@endif</span><span><i class="bx bx-map" aria-hidden="true"></i>{{ $facility->location }}</span><span><i class="bx bx-group" aria-hidden="true"></i>{{ $facility->capacity }} {{ \Illuminate\Support\Str::plural('person',$facility->capacity) }} per {{ strtolower($facility->unitLabel()) }}</span><span>{{ $facility->unit_count }} {{ \Illuminate\Support\Str::plural(strtolower($facility->unitLabel()),$facility->unit_count) }}</span></div></div><span class="badge align-self-start {{ $facility->is_active ? 'bg-label-success' : 'bg-label-warning' }}">{{ $facility->is_active ? 'Active' : 'Inactive' }}</span></div>
+<div class="card-body"><div class="d-flex flex-wrap justify-content-between gap-3"><div><span class="section-label">Facility details</span><h1 class="h3 mb-2">{{ $facility->name }}</h1><div class="facility-meta"><span><i class="bx bx-category" aria-hidden="true"></i>{{ $facility->type }}@if($facility->sport_type) · {{ $facility->sport_type }}@endif</span><span><i class="bx bx-map" aria-hidden="true"></i>{{ $facility->location }}</span><span><i class="bx bx-group" aria-hidden="true"></i>@if($facility->isSharedCapacity()) Shared Capacity Booking · maximum {{ $facility->capacity }} people per time slot @else {{ $facility->capacity }} {{ \Illuminate\Support\Str::plural('person',$facility->capacity) }} per {{ strtolower($facility->unitLabel()) }} @endif</span>@unless($facility->isSharedCapacity())<span>{{ $facility->unit_count }} {{ \Illuminate\Support\Str::plural(strtolower($facility->unitLabel()),$facility->unit_count) }}</span>@endunless</div></div><span class="badge align-self-start {{ $facility->is_active ? 'bg-label-success' : 'bg-label-warning' }}">{{ $facility->is_active ? 'Active' : 'Inactive' }}</span></div>
 <hr><p class="mb-0" style="white-space:pre-wrap">{{ $facility->description ?: 'No description available.' }}</p></div></div>
 <div class="card card-body mb-4"><div class="row g-3">
 <div class="col-md-6"><strong>Opening hours</strong><div>{{ substr($facility->opening_time ?? '09:00',0,5) }}–{{ substr($facility->closing_time ?? '18:00',0,5) }} · {{ $facility->slot_minutes ?: 60 }}-minute slots</div><div class="small text-muted">{{ implode(', ', array_map(fn($n) => [1=>'Mon',2=>'Tue',3=>'Wed',4=>'Thu',5=>'Fri',6=>'Sat',7=>'Sun'][$n], $facility->operating_days ?? range(1,7))) }}</div></div>
-<div class="col-md-6"><strong>Reservable spaces</strong><div>{{ $facility->unit_count }} {{ \Illuminate\Support\Str::plural(strtolower($facility->unitLabel()), $facility->unit_count) }}, {{ $facility->capacity }} {{ \Illuminate\Support\Str::plural('person', $facility->capacity) }} each</div></div>
+<div class="col-md-6"><strong>{{ $facility->isSharedCapacity() ? 'Shared Capacity Booking' : 'Reservable spaces' }}</strong><div>@if($facility->isSharedCapacity())Maximum {{ $facility->capacity }} people per time slot · one person per booking · Student only @else {{ $facility->unit_count }} {{ \Illuminate\Support\Str::plural(strtolower($facility->unitLabel()), $facility->unit_count) }}, {{ $facility->capacity }} {{ \Illuminate\Support\Str::plural('person', $facility->capacity) }} each @endif</div></div>
 @if($facility->amenities)<div class="col-md-6"><strong>Equipment and amenities</strong><p class="mb-0" style="white-space:pre-wrap">{{ $facility->amenities }}</p></div>@endif
 @if($facility->booking_rules)<div class="col-md-6"><strong>Booking rules</strong><p class="mb-0" style="white-space:pre-wrap">{{ $facility->booking_rules }}</p></div>@endif
 </div></div>
-@foreach($activeClosures as $closure)<div class="alert alert-warning" role="status"><strong>{{ $closure->unit_number ? $facility->unitLabel().' '.$closure->unit_number : 'Facility' }} closed:</strong> {{ $closure->reason }} @if($closure->ends_at) Reopens {{ $closure->ends_at->format('d M Y H:i') }}.@else Until further notice.@endif</div>@endforeach
+@if($facility->isSharedCapacity())<div class="alert alert-info mb-4" role="note">This reservation is for your personal use only. Guests are not permitted.</div>@endif
+@foreach($activeClosures as $closure)<div class="alert alert-warning" role="status"><strong>{{ $closure->unit_number ? $facility->unitLabel().' '.$closure->unit_number : 'Facility' }} closed:</strong> {{ $closure->reason }} @if($closure->ends_at) Reopens {{ $closure->ends_at->copy()->setTimezone(\App\Support\FacilityInput::VENUE_TIMEZONE)->format('d M Y H:i') }} Malaysia time.@else Until further notice.@endif</div>@endforeach
 <div class="card card-body mb-4" data-slot-controls>
     <div data-slot-controls-content>
         <h2 class="h5 mb-2">Choose a date @if($requiresUnit) and a {{ strtolower($facility->unitLabel()) }} @endif</h2>
@@ -55,16 +56,21 @@
         <span class="soft-icon"><i class="bx bx-calendar-check" aria-hidden="true"></i></span>
         <div>
             <h3 class="h5 mb-1">Availability for {{ \Carbon\CarbonImmutable::parse($date)->format('j F Y') }}</h3>
-            <p class="text-muted mb-0">View the status of each {{ strtolower($facility->unitLabel()) }} in Malaysia time.</p>
+            <p class="text-muted mb-0">{{ $facility->isSharedCapacity() ? 'View reserved and remaining personal spaces in Malaysia time.' : 'View the status of each '.strtolower($facility->unitLabel()).' in Malaysia time.' }}</p>
         </div>
     </div>
     @if(!$facility->is_active)
         <p class="mb-0 text-muted">This venue is currently inactive.</p>
     @else
-        @if(count($slots))<div class="table-responsive mb-4" aria-label="Availability by reservable space"><table class="table table-bordered align-middle text-center"><thead><tr><th scope="col">Time</th>@for($n=1;$n<=$facility->unit_count;$n++)<th scope="col">{{ $facility->unitLabel() }} {{ $n }}</th>@endfor</tr></thead><tbody>
+        @if(count($slots))
+        @if($facility->isSharedCapacity())<div class="table-responsive mb-4" aria-label="Shared capacity availability"><table class="table table-bordered align-middle text-center"><thead><tr><th scope="col">Time</th><th scope="col">Reserved spaces</th><th scope="col">Maximum capacity</th><th scope="col">Remaining spaces</th><th scope="col">Status</th></tr></thead><tbody>
+        @foreach($slots as $slot)<tr><th scope="row">{{ $slot['start']->format('g:i A') }} – {{ $slot['end']->format('g:i A') }}</th><td>{{ $slot['reserved_capacity'] }}</td><td>{{ $slot['max_capacity'] }}</td><td>{{ $slot['remaining_capacity'] }}</td><td>{{ $slot['status'] }}</td></tr>@endforeach
+        </tbody></table></div>
+        @else<div class="table-responsive mb-4" aria-label="Availability by reservable space"><table class="table table-bordered align-middle text-center"><thead><tr><th scope="col">Time</th>@for($n=1;$n<=$facility->unit_count;$n++)<th scope="col">{{ $facility->unitLabel() }} {{ $n }}</th>@endfor</tr></thead><tbody>
         @foreach($slots as $slot)<tr><th scope="row">{{ $slot['start']->format('g:i A') }} – {{ $slot['end']->format('g:i A') }}</th>
         @foreach($slot['unit_states'] as $number=>$state)<td><span class="badge {{ match($state) {'Available'=>'bg-label-success','Pending Approval'=>'bg-label-warning','Booked'=>'bg-label-danger','Closed','Maintenance','Past'=>'bg-label-secondary',default=>'bg-label-info'} }}">{{ $state }}</span></td>@endforeach</tr>@endforeach
         </tbody></table></div>@endif
+        @endif
 
         @if($showTimes && count($slots))
             <h3 class="h6 mb-3" id="court-times">
@@ -107,12 +113,12 @@
                                         'to' => $slot['end']->format('Y-m-d\\TH:i'),
                                     ]) }}#new-request">
                                     <span class="d-block fw-semibold">{{ $label }}</span>
-                                    <small data-slot-state>Available</small>
+                                    <small data-slot-state>{{ $facility->isSharedCapacity() ? $slot['remaining_capacity'].' '.\Illuminate\Support\Str::plural('space', $slot['remaining_capacity']).' left' : 'Available' }}</small>
                                 </a>
                             @else
                                 <div class="bg-light rounded border p-2 h-100 text-body-secondary">
                                     <span class="d-block fw-semibold">{{ $label }}</span>
-                                    <small>{{ $slot['status'] }}</small>
+                                    <small>{{ $slot['status'] }}@if($facility->isSharedCapacity()) · {{ $slot['remaining_capacity'] }} {{ \Illuminate\Support\Str::plural('space', $slot['remaining_capacity']) }} left @endif</small>
                                 </div>
                             @endif
                         </div>

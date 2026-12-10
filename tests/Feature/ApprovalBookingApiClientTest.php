@@ -181,6 +181,21 @@ class ApprovalBookingApiClientTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_local_endpoint_defaults_to_app_url_when_no_override_is_configured(): void
+    {
+        config(['user_management.booking_endpoint' => null,
+            'app.url' => 'http://localhost/facilitybookingsystem/public']);
+        Http::fake(fn (HttpRequest $request) => Http::response($this->successEnvelope(
+            $this->requestId($request), ['records' => [], 'page' => 1, 'per_page' => 15, 'total' => 0],
+        )));
+
+        app(BookingApiClient::class)->getAdminBookings();
+
+        Http::assertSent(fn (HttpRequest $request) => str_starts_with(
+            $request->url(), 'http://localhost/facilitybookingsystem/public/api/approval/bookings?',
+        ));
+    }
+
     private function assertDecisionRequest(int $bookingId, string $decision): void
     {
         Http::assertSent(function (HttpRequest $request) use ($bookingId, $decision): bool {

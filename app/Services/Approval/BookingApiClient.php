@@ -128,10 +128,11 @@ final class BookingApiClient
         return $payload;
     }
 
-    /** Resolve the API root from the existing BOOKING_API_ENDPOINT value. */
+    /** Use the local Booking API unless a separately hosted endpoint is configured. */
     private function apiBaseUrl(): string
     {
-        $endpoint = config('user_management.booking_endpoint');
+        $endpoint = config('user_management.booking_endpoint')
+            ?: rtrim((string) config('app.url'), '/').'/api/bookings';
         $parts = is_string($endpoint) ? parse_url($endpoint) : false;
 
         if (!is_array($parts)

@@ -28,13 +28,13 @@ class BookingNotificationTest extends TestCase
             'requestID' => $request['requestID'], 'data' => [],
         ]));
         $student = User::factory()->create(['role' => 'student']);
-        $lecturer = User::factory()->create(['role' => 'lecturer']);
+        $otherStudent = User::factory()->create(['role' => 'student']);
         $administrator = User::factory()->create(['role' => 'admin']);
 
         $studentNotification = $this->createNotification($student, 'Student unread');
         $this->createNotification($student, 'Student read', now()->subMinute()->toDateTimeString());
-        $this->createNotification($lecturer, 'Lecturer unread one');
-        $this->createNotification($lecturer, 'Lecturer unread two');
+        $this->createNotification($otherStudent, 'Other student unread one');
+        $this->createNotification($otherStudent, 'Other student unread two');
 
         $this->actingAs($student)->get('/dashboard')
             ->assertOk()
@@ -46,12 +46,12 @@ class BookingNotificationTest extends TestCase
             ->assertSee('aria-label="Notifications, 1 unread"', false)
             ->assertSee('Student unread')
             ->assertSee('Student read')
-            ->assertDontSee('Lecturer unread');
+            ->assertDontSee('Other student unread');
 
-        $this->actingAs($lecturer)->get('/notifications')
+        $this->actingAs($otherStudent)->get('/notifications')
             ->assertOk()
             ->assertSee('aria-label="Notifications, 2 unread"', false)
-            ->assertSee('Lecturer unread one')
+            ->assertSee('Other student unread one')
             ->assertDontSee('Student unread');
 
         $this->actingAs($administrator)->get('/dashboard')

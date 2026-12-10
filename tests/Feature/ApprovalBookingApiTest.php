@@ -138,7 +138,7 @@ class ApprovalBookingApiTest extends TestCase
             ->assertUnprocessable()
             ->assertJsonPath('status', 'F');
 
-        $this->getJson($this->listUrl((string) Str::uuid(), ['status' => 'cancelled']), $this->approvalHeaders())
+        $this->getJson($this->listUrl((string) Str::uuid(), ['status' => 'unknown']), $this->approvalHeaders())
             ->assertUnprocessable()
             ->assertJsonPath('status', 'F');
     }

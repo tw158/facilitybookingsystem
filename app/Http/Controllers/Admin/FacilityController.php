@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Facility;
+use App\Models\Booking;
+use App\Services\SharedCapacity;
 use App\Support\FacilityInput;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -44,6 +46,24 @@ class FacilityController extends Controller {
         try {
             $previousPhoto = DB::transaction(function () use ($facility, $data, $photo) {
                 $locked = Facility::whereKey($facility->id)->lockForUpdate()->firstOrFail();
+                $future = $locked->bookings()->whereIn('status',['pending','approved'])
+                    ->where('ends_at','>',now())->lockForUpdate()->get();
+                if ($future->isNotEmpty() && ($data['booking_mode'] !== $locked->booking_mode
+                    || $data['type'] !== $locked->type || $data['sport_type'] !== $locked->sport_type
+                    || $data['unit_count'] !== $locked->unit_count)) {
+                    throw ValidationException::withMessages(['booking_mode'=>
+                        'Future pending or approved bookings prevent changing the booking mode, type, sport or units.']);
+                }
+                if ($locked->isSharedCapacity() && $data['booking_mode'] === 'shared_capacity'
+                    && $data['capacity'] < $locked->capacity) {
+                    $records = $future->map(static fn (Booking $booking) => [
+                        'starts_at'=>$booking->starts_at, 'ends_at'=>$booking->ends_at,
+                    ])->all();
+                    if (SharedCapacity::peak($records, now()) > $data['capacity']) {
+                        throw ValidationException::withMessages(['capacity'=>
+                            'Maximum people per time slot cannot be below existing active reservations.']);
+                    }
+                }
                 if (isset($data['unit_count']) && $data['unit_count'] < $locked->unit_count
                     && ($locked->bookings()->where('unit_number', '>', $data['unit_count'])->exists()
                         || $locked->closures()->where('unit_number', '>', $data['unit_count'])->exists())) {
@@ -121,6 +141,7 @@ class FacilityController extends Controller {
         $data = $r->validate(['name'=>['required','string','min:2','max:120',Rule::unique('facilities','name')->ignore($id)],
             'type'=>['required',Rule::in(Facility::TYPES)],'capacity'=>'required|integer|min:1|max:10000','location'=>'required|string|min:2|max:120',
             'sport_type'=>['nullable',Rule::requiredIf($r->input('type') === 'Sports facility'),Rule::in(Facility::SPORT_TYPES)],
+            'booking_mode'=>['nullable',Rule::in(Facility::BOOKING_MODES)],
             'unit_count'=>'sometimes|required|integer|min:1|max:100',
             'description'=>'nullable|string|max:2000','is_active'=>'required|boolean',
             'operating_days'=>'required_with:operating_days_present|array|min:1',
@@ -138,6 +159,27 @@ class FacilityController extends Controller {
             }
         }
         $data['sport_type'] = $data['type'] === 'Sports facility' ? ($data['sport_type'] ?? null) : null;
+        $submittedUnitCount = array_key_exists('unit_count', $data);
+        $shared = $data['type'] === 'Sports facility'
+            && in_array($data['sport_type'], Facility::SHARED_SPORT_TYPES, true);
+        $expectedMode = $shared ? 'shared_capacity' : 'exclusive';
+        if (isset($data['booking_mode']) && $data['booking_mode'] !== $expectedMode) {
+            throw ValidationException::withMessages(['booking_mode'=>
+                'Swimming and Gym require Shared Capacity Booking; other facilities use Exclusive Booking.']);
+        }
+        $data['booking_mode'] = $expectedMode;
+        if ($shared) {
+            if ($submittedUnitCount && (int) $data['unit_count'] !== 1) {
+                throw ValidationException::withMessages(['unit_count'=>
+                    'A shared-capacity facility uses one internal unit, not separate courts or rooms.']);
+            }
+            $data['unit_count'] = 1;
+            if ($data['capacity'] > 100) throw ValidationException::withMessages([
+                'capacity'=>'Maximum people per time slot must be between 1 and 100.',
+            ]);
+        } else {
+            $data['unit_count'] ??= $id ? Facility::findOrFail($id)->unit_count : 1;
+        }
         if ($data['type'] === 'Individual study room' && $data['capacity'] !== 1) {
             throw ValidationException::withMessages(['capacity' => 'An individual study room has capacity for one person per unit.']);
         }

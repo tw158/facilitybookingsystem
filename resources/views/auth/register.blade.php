@@ -20,7 +20,7 @@
             <div class="col-sm-6"><label class="form-label" for="password_confirmation">Confirm password</label>
                 <input class="form-control" type="password" id="password_confirmation" name="password_confirmation" required autocomplete="new-password"></div>
         </div>
-        <p class="form-text my-3">Your account starts with student access. Lecturers can request a role update from an administrator.</p>
+        <p class="form-text my-3">New accounts receive Student access.</p>
         <button class="btn btn-primary w-100" type="submit">Create account</button>
     </form>
     <p class="text-center mt-3 mb-0">Already registered? <a href="{{ route('login') }}">Sign in</a></p>

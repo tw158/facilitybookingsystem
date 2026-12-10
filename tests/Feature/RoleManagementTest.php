@@ -16,7 +16,6 @@ class RoleManagementTest extends TestCase
     {
         return [
             'student' => ['student', 403],
-            'lecturer' => ['lecturer', 403],
             'admin' => ['admin', 200],
         ];
     }
@@ -44,7 +43,7 @@ class RoleManagementTest extends TestCase
             ->assertSee('Administrator')
             ->assertSee('Save Changes');
 
-        foreach (['lecturer', 'student'] as $role) {
+        foreach (['admin', 'student'] as $role) {
             $this->from($url)->patch($url, ['role' => $role, 'status' => 'active'])
                 ->assertRedirect($url)->assertSessionHas('success');
             $this->assertDatabaseHas('users', [
@@ -59,7 +58,7 @@ class RoleManagementTest extends TestCase
 
     public function test_member_cannot_change_role_through_profile_or_api(): void
     {
-        foreach (['student', 'lecturer'] as $role) {
+        foreach (['student'] as $role) {
             $user = User::factory()->create(['role' => $role]);
             $this->actingAs($user)->from('/profile')->patch('/profile', [
                 'name' => 'Updated Member',
@@ -91,5 +90,23 @@ class RoleManagementTest extends TestCase
             $this->from($url)->patch($url, $input)->assertSessionHasErrors('role');
             $this->assertDatabaseHas('users', ['id' => $admin->id, 'role' => 'admin', 'status' => 'active']);
         }
+    }
+
+    public function test_lecturer_is_not_an_operational_role_or_admin_choice(): void
+    {
+        $legacy = User::factory()->create(['role' => 'lecturer']);
+        $this->post('/login', ['email'=>$legacy->email, 'password'=>'password'])
+            ->assertSessionHasErrors('email');
+        $this->assertGuest();
+
+        $admin = User::factory()->create(['role'=>'admin']);
+        $student = User::factory()->create(['role'=>'student']);
+        $url = route('admin.users.show', $student);
+        $this->actingAs($admin)->get($url)->assertOk()
+            ->assertDontSee('value="lecturer"', false);
+        $this->from($url)->patch($url, ['role'=>'lecturer', 'status'=>'active'])
+            ->assertSessionHasErrors('role');
+        $this->assertSame('student', $student->fresh()->role);
+        $this->actingAs($legacy)->post(route('bookings.store'), [])->assertRedirect('/login');
     }
 }

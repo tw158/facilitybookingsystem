@@ -80,6 +80,16 @@ class FacilityAvailabilityService {
                 $bookings === null => 'Unavailable',
                 default => 'Available',
             };
+            if ($facility->isSharedCapacity()) {
+                $reserved = $bookings === null ? 0 : self::sharedReserved($bookings, $start, $end);
+                $remaining = max(0, $facility->capacity - $reserved);
+                if ($status === 'Available' && $remaining === 0) $status = 'Fully booked';
+                $slots[] = ['start'=>$start, 'end'=>$end, 'status'=>$status,
+                    'reserved_capacity'=>$reserved, 'remaining_capacity'=>$remaining,
+                    'max_capacity'=>$facility->capacity,
+                    'free_units'=>$status === 'Available' ? [1] : [], 'unit_states'=>[1=>$status]];
+                continue;
+            }
             $freeUnits = [];
             $closedUnits = [];
             $overlapping = [];
@@ -116,11 +126,28 @@ class FacilityAvailabilityService {
         return $slots;
     }
 
+    private static function sharedReserved(array $bookings, CarbonInterface $from, CarbonInterface $to): int
+    {
+        return SharedCapacity::reservedFor($bookings, $from, $to);
+    }
+
     public function check(?Facility $facility, CarbonInterface $from, CarbonInterface $to, ?int $unit = null): array {
         $effectiveUnit = $unit ?? ($facility && $facility->unit_count === 1 ? 1 : null);
         if ($reason = $this->localReason($facility,$from,$to,$effectiveUnit)) return ['available'=>false,'reason'=>$reason,'schedule'=>[]];
         try { $schedule = $this->client->schedule($facility->id,$from,$to); }
         catch (\RuntimeException $e) { return ['available'=>false,'reason'=>$e->getMessage(),'schedule'=>[],'service_error'=>true]; }
+        if ($facility->isSharedCapacity()) {
+            $slots = SharedCapacity::slots($schedule, $from, $to,
+                $facility->slot_minutes ?: 60, $facility->capacity);
+            $remaining = min(array_column($slots, 'remainingCapacity'));
+            $available = ($unit === null || $unit === 1) && $remaining > 0;
+            return ['available'=>$available,
+                'reason'=>$available ? 'A personal space is available. Capacity is checked again when you submit.'
+                    : 'This time slot is fully booked or the selected unit is invalid.',
+                'schedule'=>$schedule, 'capacity_slots'=>$slots,
+                'reserved_capacity'=>$facility->capacity - $remaining,
+                'remaining_capacity'=>$remaining, 'max_capacity'=>$facility->capacity];
+        }
         $occupied = array_column($schedule, 'unit_number');
         $closedUnits = $facility->closures()->whereNull('reopened_at')->whereNotNull('unit_number')
             ->where('starts_at','<',$to)->where(fn ($q) => $q->whereNull('ends_at')->orWhere('ends_at','>',$from))

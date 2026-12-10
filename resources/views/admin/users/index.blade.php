@@ -35,7 +35,7 @@
                             <td class="fw-semibold">{{ $user->name }}</td>
                             <td>{{ $user->email }}</td>
                             <td>
-                                <span @class(['badge', 'bg-label-primary' => $user->role === 'admin', 'bg-label-info' => $user->role === 'lecturer', 'bg-label-secondary' => !in_array($user->role, ['admin', 'lecturer'], true)])>{{ ucfirst($user->role) }}</span>
+                                <span @class(['badge', 'bg-label-primary' => $user->role === 'admin', 'bg-label-secondary' => $user->role !== 'admin'])>{{ ucfirst($user->role) }}</span>
                             </td>
                             <td>
                                 <span class="badge {{ $user->status === 'active' ? 'bg-label-success' : 'bg-label-secondary' }}">{{ ucfirst($user->status) }}</span>

@@ -56,6 +56,8 @@ final class BookingApiClient
                 || !is_int($record['bookingId'] ?? null) || $record['bookingId'] < 1
                 || !is_string($record['facilityName'] ?? null)
                 || !is_string($record['assignedUnitLabel'] ?? null)
+                || (isset($record['bookingMode']) && !in_array($record['bookingMode'], ['exclusive','shared_capacity'], true))
+                || (isset($record['sportType']) && !is_string($record['sportType']))
                 || !in_array($record['bookingStatus'] ?? null, ['pending', 'approved', 'rejected', 'cancelled'], true)
                 || !is_string($record['startTime'] ?? null) || !is_string($record['endTime'] ?? null)
                 || !preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})$/', $record['startTime'])
@@ -74,6 +76,8 @@ final class BookingApiClient
             $records[] = [
                 'id' => $record['bookingId'],
                 'facilityName' => $record['facilityName'],
+                'sportType' => $record['sportType'] ?? null,
+                'bookingMode' => $record['bookingMode'] ?? 'exclusive',
                 'assignedUnitLabel' => $record['assignedUnitLabel'],
                 'startsAt' => $start->setTimezone('Asia/Kuala_Lumpur'),
                 'endsAt' => $end->setTimezone('Asia/Kuala_Lumpur'),

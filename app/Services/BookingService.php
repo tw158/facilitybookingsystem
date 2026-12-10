@@ -19,13 +19,35 @@ final class BookingService {
             // Recheck locally after API preflight so a disabled account cannot submit.
             $requester = User::whereKey($user->id)->lockForUpdate()->first();
             if (!$requester || $requester->status !== 'active'
-                || !in_array($requester->role, ['student', 'lecturer'], true)) {
+                || $requester->role !== 'student') {
                 throw ValidationException::withMessages([
                     'booking' => 'Your account is not eligible to book facilities.',
                 ]);
             }
             $availability = app(FacilityAvailabilityService::class);
             $unit = isset($data['unit_number']) ? (int) $data['unit_number'] : null;
+            if ($facility->isSharedCapacity()) {
+                if ($unit !== null && $unit !== 1) throw ValidationException::withMessages([
+                    'unit_number' => 'Shared Capacity Booking is for one personal space only.',
+                ]);
+                if ($reason = $availability->localReason($facility,$from,$to,1))
+                    throw ValidationException::withMessages(['facility_id'=>$reason]);
+                $active = $availability->blockingBookings($facility->id, $from, $to)
+                    ->lockForUpdate()->get();
+                if ($active->contains('user_id', $requester->id)) throw ValidationException::withMessages([
+                    'starts_at' => 'You already have a reservation for this facility at that time.',
+                ]);
+                $records = $active->map(static fn (Booking $booking) => [
+                    'starts_at'=>$booking->starts_at, 'ends_at'=>$booking->ends_at,
+                ])->all();
+                if (!SharedCapacity::hasRoomForEverySlot($records, $from, $to,
+                    $facility->slot_minutes ?: 60, $facility->capacity)) {
+                    throw ValidationException::withMessages(['starts_at'=>'This time slot is fully booked.']);
+                }
+                return Booking::create(['user_id'=>$requester->id,'facility_id'=>$facility->id,
+                    'unit_number'=>1,'starts_at'=>$from,'ends_at'=>$to,
+                    'purpose'=>$data['purpose'] ?? '', 'status'=>'pending']);
+            }
             if (($unit === null && $facility->requiresUnitSelection()) || ($unit !== null && ($unit < 1 || $unit > $facility->unit_count))) {
                 throw ValidationException::withMessages([
                     'unit_number' => 'Choose a valid '.strtolower($facility->unitLabel()).' from the facility page.',

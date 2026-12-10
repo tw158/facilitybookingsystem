@@ -26,7 +26,7 @@ class PasswordRecoveryTest extends TestCase
     public function test_reset_link_and_token_are_single_use_and_preserve_role(): void
     {
         Notification::fake();
-        $user = User::factory()->create(['role' => 'lecturer', 'password' => Hash::make('OldPassword123!'),
+        $user = User::factory()->create(['role' => 'student', 'password' => Hash::make('OldPassword123!'),
             'remember_token' => 'previous-remember-token']);
         $this->get(route('login'))->assertOk()->assertSee('Forgot Password?');
         $this->get(route('password.request'))->assertOk()->assertSee('Back to Login');
@@ -56,7 +56,7 @@ class PasswordRecoveryTest extends TestCase
         $this->assertTrue(Hash::check('NewPassword123!', $user->password));
         $this->assertFalse(Hash::check('OldPassword123!', $user->password));
         $this->assertNotSame('previous-remember-token', $user->remember_token);
-        $this->assertSame('lecturer', $user->role);
+        $this->assertSame('student', $user->role);
         $this->assertDatabaseCount('password_reset_tokens', 0);
         $this->assertDatabaseMissing('sessions', ['id' => 'old-authenticated-session']);
         $this->post(route('password.update'), $payload)->assertSessionHasErrors('email');
@@ -167,7 +167,6 @@ class PasswordRecoveryTest extends TestCase
             'capacity' => 4, 'location' => 'Review Block', 'is_active' => true]);
         $admin = User::factory()->create(['role' => 'admin']);
         $student = User::factory()->create(['role' => 'student']);
-        $lecturer = User::factory()->create(['role' => 'lecturer']);
         $this->actingAs($admin)->get(route('admin.facilities.index'))->assertOk()
             ->assertSee(route('admin.facilities.show', $facility), false);
         $this->get(route('admin.facilities.show', $facility))->assertOk()
@@ -175,7 +174,7 @@ class PasswordRecoveryTest extends TestCase
         // This checkout already grants browse-facilities to admins; the dedicated
         // admin route still keeps its return link and navigation in the admin area.
         $this->get(route('facilities.show', $facility))->assertOk();
-        foreach ([$student, $lecturer] as $member) {
+        foreach ([$student] as $member) {
             $this->actingAs($member)->get(route('admin.facilities.show', $facility))->assertForbidden();
             $this->get(route('facilities.show', $facility))->assertOk()
                 ->assertSee(route('facilities.index'), false)->assertSee('Close availability');

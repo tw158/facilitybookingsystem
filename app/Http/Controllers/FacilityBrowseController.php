@@ -14,6 +14,7 @@ class FacilityBrowseController extends Controller {
             ->orderBy('name')->paginate(12)->withQueryString()]);
     }
     public function photo(Facility $facility) {
+        abort_unless($facility->is_active || request()->routeIs('admin.facilities.photo'), 404);
         $disk = Storage::disk('local');
         abort_unless($facility->photo_path && $disk->exists($facility->photo_path), 404);
 
@@ -25,6 +26,7 @@ class FacilityBrowseController extends Controller {
 
     public function show(Request $r, Facility $facility, FacilityAvailabilityService $service) {
         $adminView = $r->routeIs('admin.facilities.show');
+        abort_unless($adminView || $facility->is_active, 404);
         $detailRoute = $adminView ? 'admin.facilities.show' : 'facilities.show';
         $returnRoute = $adminView ? 'admin.facilities.index' : 'facilities.index';
         $photoRoute = $adminView ? 'admin.facilities.photo' : 'facilities.photo';

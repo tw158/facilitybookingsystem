@@ -35,7 +35,7 @@ class UserController extends Controller
     public function update(Request $request, User $user)
     {
         $input = $request->validate([
-            'role' => ['required', Rule::in(['student', 'lecturer', 'admin'])],
+            'role' => ['required', Rule::in(User::ROLES)],
             'status' => ['required', Rule::in(['active', 'inactive'])],
         ]);
 

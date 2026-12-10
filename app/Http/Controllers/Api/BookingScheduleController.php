@@ -8,11 +8,12 @@ use Illuminate\Http\Request;
 class BookingScheduleController extends Controller {
     public function index(Request $r, FacilityAvailabilityService $service) {
         $data = $r->validate(['facilityId'=>'required|integer|min:1']);
-        Facility::findOrFail($data['facilityId']);
+        $facility = Facility::findOrFail($data['facilityId']);
         [$from,$to] = FacilityInput::range($r->query(),false);
         // Reads bookings only; never calls Facility Availability API.
-        $records = $service->blockingBookings($data['facilityId'],$from,$to)->orderBy('starts_at')->limit(2001)->get();
-        if ($records->count()>2000) return InterfaceResponse::make($r,'F',422,'Select a smaller date range.');
+        $limit = $facility->isSharedCapacity() ? 5000 : 2000;
+        $records = $service->blockingBookings($data['facilityId'],$from,$to)->orderBy('starts_at')->limit($limit + 1)->get();
+        if ($records->count() > $limit) return InterfaceResponse::make($r,'F',422,'Select a smaller date range.');
         return InterfaceResponse::make($r,'S',200,'Reservation schedule retrieved.',$records->map(fn($b)=>[
             'facilityId'=>$b->facility_id,'unitNumber'=>$b->unit_number,'startTime'=>$b->starts_at->toIso8601String(),
             'endTime'=>$b->ends_at->toIso8601String(),'bookingStatus'=>$b->status])->all());

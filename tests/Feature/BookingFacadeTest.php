@@ -68,10 +68,10 @@ class BookingFacadeTest extends TestCase
         });
     }
 
-    public function test_student_and_lecturer_submit_through_facade_with_user_first(): void
+    public function test_students_submit_through_facade_with_user_first(): void
     {
         $facility = $this->facility();
-        foreach (['student', 'lecturer'] as $unit => $role) {
+        foreach (['student', 'student'] as $unit => $role) {
             $user = User::factory()->create(['role' => $role]);
             $calls = [];
             Http::swap(new \Illuminate\Http\Client\Factory());

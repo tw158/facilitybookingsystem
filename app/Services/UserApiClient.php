@@ -40,7 +40,7 @@ class UserApiClient
             ]);
         }
 
-        if (!in_array($body['data']['role'] ?? null, ['student', 'lecturer'], true)
+        if (($body['data']['role'] ?? null) !== 'student'
             || ($body['data']['accountStatus'] ?? null) !== 'active'
             || $body['data']['role'] !== $requester->role
             || $requester->status !== 'active') {

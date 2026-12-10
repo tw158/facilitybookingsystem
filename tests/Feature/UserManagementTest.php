@@ -58,6 +58,9 @@ class UserManagementTest extends TestCase
         $this->post('/register', $this->registration(['role' => 'admin', 'status' => 'inactive']))
             ->assertRedirect('/login');
         $this->assertDatabaseHas('users', ['email' => 'student@example.test', 'role' => 'student', 'status' => 'active']);
+        $this->post('/register', $this->registration(['university_id'=>'24TEST002',
+            'email'=>'another@example.test', 'role'=>'lecturer']))->assertRedirect('/login');
+        $this->assertDatabaseHas('users', ['email'=>'another@example.test', 'role'=>'student']);
     }
 
     public function test_registration_rejects_duplicate_id_and_email(): void
@@ -155,11 +158,11 @@ class UserManagementTest extends TestCase
     {
         $target = User::factory()->create();
         $this->fakeEmptyBookingHistory();
-        foreach (['student', 'lecturer'] as $role) {
+        foreach (['student'] as $role) {
             $member = User::factory()->create(['role' => $role]);
             $this->actingAs($member)->get('/profile')->assertOk();
             $this->get('/admin/users')->assertForbidden();
-            $this->patch('/admin/users/'.$target->id, ['role' => 'lecturer', 'status' => 'inactive'])->assertForbidden();
+            $this->patch('/admin/users/'.$target->id, ['role' => 'admin', 'status' => 'inactive'])->assertForbidden();
             $this->get('/my-bookings')->assertOk()->assertSee('Book a facility')->assertDontSee('Submit request');
         }
         $this->assertSame('student', $target->fresh()->role);
@@ -172,11 +175,11 @@ class UserManagementTest extends TestCase
         $this->actingAs($admin)->get('/admin/users?search=TESTTARGET1')->assertOk()->assertSee('Target Student');
         $this->get('/admin/users/'.$member->id)->assertOk()->assertSee('Target Student');
         $this->from('/admin/users/'.$member->id)->patch('/admin/users/'.$member->id, [
-            'role' => 'lecturer', 'status' => 'inactive',
+            'role' => 'student', 'status' => 'inactive',
         ])->assertSessionHas('success');
-        $this->assertDatabaseHas('users', ['id' => $member->id, 'role' => 'lecturer', 'status' => 'inactive']);
+        $this->assertDatabaseHas('users', ['id' => $member->id, 'role' => 'student', 'status' => 'inactive']);
         $this->from('/admin/users/'.$member->id)->patch('/admin/users/'.$member->id, [
-            'role' => 'lecturer', 'status' => 'active',
+            'role' => 'student', 'status' => 'active',
         ])->assertSessionHas('success');
         $this->assertDatabaseHas('users', ['id' => $member->id, 'status' => 'active']);
     }

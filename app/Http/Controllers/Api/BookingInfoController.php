@@ -62,6 +62,8 @@ class BookingInfoController extends Controller
                 'bookingId' => $booking->id,
                 'userId' => $booking->user_id,
                 'facilityName' => $booking->facility?->name ?? 'Facility #'.$booking->facility_id,
+                'sportType' => $booking->facility?->sport_type,
+                'bookingMode' => $booking->facility?->booking_mode ?? 'exclusive',
                 'assignedUnitLabel' => $booking->assignedUnitLabel(),
                 'startTime' => $booking->starts_at->copy()->setTimezone('Asia/Kuala_Lumpur')->toIso8601String(),
                 'endTime' => $booking->ends_at->copy()->setTimezone('Asia/Kuala_Lumpur')->toIso8601String(),

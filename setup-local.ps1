@@ -48,6 +48,23 @@ if ($newEnv) {
         'DB_HOST' = $DbHost; 'DB_PORT' = [string]$DbPort;
         'DB_DATABASE' = $DbName; 'DB_USERNAME' = $DbUser
     }
+    $random = [Security.Cryptography.RandomNumberGenerator]::Create()
+    try {
+        $userBytes = New-Object byte[] 32
+        $approvalBytes = New-Object byte[] 32
+        $random.GetBytes($userBytes)
+        $random.GetBytes($approvalBytes)
+    } finally { $random.Dispose() }
+    $userToken = [BitConverter]::ToString($userBytes).Replace('-', '').ToLowerInvariant()
+    $approvalToken = [BitConverter]::ToString($approvalBytes).Replace('-', '').ToLowerInvariant()
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try {
+        $approvalHash = [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($approvalToken))).Replace('-', '').ToLowerInvariant()
+    } finally { $sha.Dispose() }
+    $values['BOOKING_API_ENDPOINT'] = $AppUrl.TrimEnd('/') + '/api/bookings'
+    $values['USER_BOOKING_SERVICE_TOKEN'] = $userToken
+    $values['USER_API_APPROVAL_TOKEN'] = $approvalToken
+    $values['USER_API_APPROVAL_TOKEN_HASH'] = $approvalHash
     $content = [IO.File]::ReadAllText($template)
     foreach ($entry in $values.GetEnumerator()) {
         $content = [regex]::Replace($content, "(?m)^$([regex]::Escape($entry.Key))=.*$", "$($entry.Key)=$($entry.Value)")

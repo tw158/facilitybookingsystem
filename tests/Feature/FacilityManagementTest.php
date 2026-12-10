@@ -15,13 +15,24 @@ class FacilityManagementTest extends TestCase {
         parent::setUp();
         $credential = str_repeat('test-facility-booking-history-', 2);
         config(['user_management.user_booking_token' => $credential,
-            'user_management.user_api_clients.user' => hash('sha256', $credential)]);
+            'user_management.user_api_clients.user' => hash('sha256', $credential),
+            'user_management.approval_token' => str_repeat('test-facility-approval-', 2),
+            'user_management.user_api_clients.approval' => hash('sha256', str_repeat('test-facility-approval-', 2))]);
         // These existing Facility tests isolate User API verification; BookingFacadeTest covers it.
         $this->app->bind(UserApiClient::class, fn () => new class extends UserApiClient {
             public function verifyRequester(User $requester): void {}
         });
         Http::fake(function ($request) {
             if (str_contains($request->url(), '/api/facilities/')) return $this->facilityApiResponse($request);
+            if (str_contains($request->url(), '/decision')) {
+                preg_match('~/api/bookings/(\d+)/decision~', $request->url(), $parts);
+                $booking = Booking::find((int) ($parts[1] ?? 0));
+                if (!$booking || $booking->status !== 'pending') return Http::response(['status'=>'F'], 422);
+                $booking->update(['status'=>$request['decision']]);
+                return Http::response(['status'=>'S','requestID'=>$request['requestID'],
+                    'timeStamp'=>now('UTC')->format('Y-m-d H:i:s'),'message'=>'Decision saved.',
+                    'data'=>['bookingId'=>$booking->id,'userId'=>$booking->user_id,'bookingStatus'=>$booking->status]]);
+            }
             if (str_contains($request->url(), '/api/bookings?')) return $this->bookingHistoryResponse($request);
             $from = \Carbon\CarbonImmutable::parse($request['from']);
             $to = \Carbon\CarbonImmutable::parse($request['to']);
@@ -212,7 +223,7 @@ class FacilityManagementTest extends TestCase {
         $f=$this->facility(); [$from,$to]=$this->times();
         $this->get('/facilities')->assertRedirect('/login');
         $this->post('/admin/facilities',$this->data())->assertRedirect('/login');
-        foreach(['student','lecturer'] as $role) {
+        foreach(['student'] as $role) {
             $this->actingAs($this->user($role))->get('/facilities')->assertOk();
             $this->get('/facilities/'.$f->id)->assertOk();
             $this->post('/admin/facilities',$this->data())->assertForbidden();

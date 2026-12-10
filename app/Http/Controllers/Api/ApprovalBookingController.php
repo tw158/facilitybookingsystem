@@ -43,6 +43,8 @@ class ApprovalBookingController extends Controller
                 'requesterName' => $booking->user?->name ?? 'User #'.$booking->user_id,
                 'universityId' => $booking->user?->university_id,
                 'facilityName' => $booking->facility?->name ?? 'Facility #'.$booking->facility_id,
+                'sportType' => $booking->facility?->sport_type,
+                'bookingMode' => $booking->facility?->booking_mode ?? 'exclusive',
                 'unitLabel' => $booking->assignedUnitLabel(),
                 'unitNumber' => (int) $booking->unit_number,
                 'purpose' => $booking->purpose,

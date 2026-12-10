@@ -7,6 +7,7 @@ use App\Commands\Approval\RejectBookingCommand;
 use App\Http\Controllers\Controller;
 use App\Models\Booking;
 use App\Models\BookingNotification;
+use App\Support\FacilityInput;
 use App\Services\Approval\BookingApiClient;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -52,6 +53,8 @@ class BookingApprovalController extends Controller
             'records.*.requesterName' => ['required', 'string'],
             'records.*.universityId' => ['nullable', 'string'],
             'records.*.facilityName' => ['required', 'string'],
+            'records.*.sportType' => ['nullable', 'string'],
+            'records.*.bookingMode' => ['sometimes', 'string', 'in:exclusive,shared_capacity'],
             'records.*.unitLabel' => ['required', 'string'],
             'records.*.unitNumber' => ['required', 'integer', 'min:1'],
             'records.*.purpose' => ['present', 'nullable', 'string'],
@@ -162,16 +165,20 @@ class BookingApprovalController extends Controller
             'user_id' => (int) $record['userId'],
             'unit_number' => (int) $record['unitNumber'],
             'purpose' => $record['purpose'],
-            'starts_at' => Carbon::parse($record['startTime']),
-            'ends_at' => Carbon::parse($record['endTime']),
+            'starts_at' => Carbon::parse($record['startTime'], 'UTC')->setTimezone(FacilityInput::VENUE_TIMEZONE),
+            'ends_at' => Carbon::parse($record['endTime'], 'UTC')->setTimezone(FacilityInput::VENUE_TIMEZONE),
             'status' => $record['bookingStatus'],
         ], true);
         $booking->setRelation('user', (object) [
             'name' => $record['requesterName'],
             'university_id' => $record['universityId'],
         ]);
-        $booking->setRelation('facility', (object) ['name' => $record['facilityName']]);
-        $booking->setApiUnitLabel($record['unitLabel']);
+        $booking->setRelation('facility', (object) ['name' => $record['facilityName'],
+            'sport_type' => $record['sportType'] ?? null,
+            'booking_mode' => $record['bookingMode'] ?? 'exclusive']);
+        $booking->setApiUnitLabel(($record['bookingMode'] ?? 'exclusive') === 'shared_capacity'
+            ? trim(($record['sportType'] ?? '').' · Personal reservation · 1 person', ' ·')
+            : $record['unitLabel']);
 
         return $booking;
     }
