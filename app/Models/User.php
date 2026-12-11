@@ -1,7 +1,7 @@
 <?php
 
 namespace App\Models;
-
+// User profile module owner: WONG TONG WEI (25WMR09875).
 use App\Notifications\PlainTextPasswordReset;
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Database\Factories\UserFactory;
