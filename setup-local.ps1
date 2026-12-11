@@ -14,6 +14,10 @@ $ErrorActionPreference = 'Stop'
 $project = $PSScriptRoot
 Set-Location -LiteralPath $project
 if (-not (Test-Path -LiteralPath (Join-Path $project 'artisan'))) { throw 'Run this script from the Laravel project containing artisan.' }
+if (-not (Test-Path -LiteralPath (Join-Path $project '.htaccess')) -or
+    -not (Test-Path -LiteralPath (Join-Path $project 'public\.htaccess'))) {
+    throw 'Project Apache access files are missing. Restore .htaccess and public/.htaccess before setup.'
+}
 if (-not $PhpPath) {
     $candidate = Join-Path $XamppPath 'php\php.exe'
     if (Test-Path -LiteralPath $candidate) { $PhpPath = $candidate } else { $PhpPath = (Get-Command php -ErrorAction SilentlyContinue).Source }
@@ -128,4 +132,5 @@ if ($SeedAdmin) {
     }
 }
 Write-Host 'Setup complete. Start Apache and MariaDB in XAMPP, then run .\start-local.ps1.'
+Write-Host 'start-local.ps1 checks that Apache blocks non-public project files before opening the app.'
 if (-not $SeedAdmin) { Write-Host 'To create a first admin safely, run setup-local.ps1 -SeedAdmin.' }

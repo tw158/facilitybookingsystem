@@ -46,7 +46,7 @@
 <div class="col-12">
     <label class="form-label" for="{{ $modalId }}-photo">{{ $facility?->photo_path ? 'Replace venue photo' : 'Venue photo' }}</label>
     @if($facility?->photo_path)
-        <img class="facility-photo-preview d-block mb-2" src="{{ route('facilities.photo',$facility) }}" alt="{{ $facility->name }}" loading="lazy">
+        <img class="facility-photo-preview d-block mb-2" src="{{ route('admin.facilities.photo',$facility) }}" alt="{{ $facility->name }}" loading="lazy">
     @endif
     <input id="{{ $modalId }}-photo" name="photo" type="file" accept="image/jpeg,image/png,image/webp"
         class="form-control @if($replay && $errors->has('photo')) is-invalid @endif" aria-describedby="{{ $modalId }}-photo-help">

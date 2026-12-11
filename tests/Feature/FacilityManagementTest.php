@@ -150,6 +150,10 @@ class FacilityManagementTest extends TestCase {
             'ends_at'=>$to->toIso8601String(),'reason'=>'Another repair','confirm_close'=>1])
             ->assertSessionHasErrors('starts_at');
         $closure = $facility->closures()->firstOrFail();
+        $otherFacility = $this->facility(['name'=>'Other room']);
+        $this->patch(route('admin.facilities.closures.reopen',[$otherFacility,$closure]),
+            ['confirm_reopen'=>1])->assertNotFound();
+        $this->assertNull($closure->fresh()->reopened_at);
         $this->patch(route('admin.facilities.closures.reopen',[$facility,$closure]),
             ['confirm_reopen'=>1])->assertSessionHasNoErrors();
         $this->assertNotNull($closure->fresh()->reopened_at);
@@ -217,6 +221,13 @@ class FacilityManagementTest extends TestCase {
         $this->get(route('facilities.show', $facility))->assertOk()->assertSee($photoUrl);
         $this->get($photoUrl)->assertOk()->assertHeader('Content-Type', 'image/png');
         $this->post($url, $this->data(['_method' => 'PATCH', 'photo' => $photo()]))->assertForbidden();
+    }
+    public function test_facility_photo_rejects_a_harmless_text_file(): void {
+        \Illuminate\Support\Facades\Storage::fake('local');
+        $text = \Illuminate\Http\UploadedFile::fake()->createWithContent('notes.txt', 'harmless text');
+        $this->actingAs($this->user())->post('/admin/facilities', $this->data(['photo'=>$text]))
+            ->assertSessionHasErrors('photo');
+        $this->assertDatabaseCount('facilities', 0);
     }
 
     public function test_permissions_for_all_roles_and_guests(): void {

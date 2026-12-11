@@ -20,6 +20,20 @@ $appUrlMatch = [regex]::Match($envText, '(?m)^APP_URL=(.+)$')
 if (-not $appUrlMatch.Success) { throw 'APP_URL is missing from .env.' }
 $appUrl = $appUrlMatch.Groups[1].Value.Trim().Trim('"', "'").TrimEnd('/')
 if (-not [uri]::IsWellFormedUriString($appUrl, [UriKind]::Absolute)) { throw 'APP_URL is invalid in .env.' }
+$appPath = ([uri]$appUrl).AbsolutePath.TrimEnd('/')
+if ($appPath.EndsWith('/public', [StringComparison]::OrdinalIgnoreCase)) {
+    $repositoryUrl = $appUrl.Substring(0, $appUrl.Length - '/public'.Length)
+    $privateCheckUrl = $repositoryUrl + '/README.md'
+    try {
+        $privateResponse = Invoke-WebRequest -Uri $privateCheckUrl -Method Head -UseBasicParsing -MaximumRedirection 0 -TimeoutSec 10
+        throw "Apache exposes non-public project files (HTTP $($privateResponse.StatusCode)). Check the project .htaccess files and Apache AllowOverride."
+    } catch {
+        $status = if ($_.Exception.Response) { [int]$_.Exception.Response.StatusCode } else { 0 }
+        if ($status -notin @(403, 404)) {
+            throw "Could not verify that Apache blocks non-public project files at $privateCheckUrl. $($_.Exception.Message)"
+        }
+    }
+}
 $cache = Join-Path $project 'bootstrap\cache\config.php'
 if ((Test-Path -LiteralPath $cache) -and (Get-Item -LiteralPath $cache).LastWriteTime -lt (Get-Item -LiteralPath '.env').LastWriteTime) {
     throw 'Cached configuration predates .env. Run php artisan config:clear once, then retry.'
