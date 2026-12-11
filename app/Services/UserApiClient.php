@@ -7,7 +7,6 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
-/** Booking Management integration with the User Information API; AI-assisted, pending Soo's review. */
 class UserApiClient
 {
     public function verifyRequester(User $requester): void

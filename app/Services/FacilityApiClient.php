@@ -1,6 +1,5 @@
 <?php
 // Booking Management integration with Facility Management API; module owner: Soo Bing Cheng.
-// Error-handling adjustment was prepared with AI assistance for Soo's review.
 namespace App\Services;
 
 use App\Models\Facility;

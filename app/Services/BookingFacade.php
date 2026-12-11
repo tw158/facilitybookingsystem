@@ -5,8 +5,7 @@ namespace App\Services;
 use App\Models\Booking;
 use App\Models\User;
 use App\Support\FacilityInput;
-
-/** Booking Management Facade; AI-assisted integration prepared for Soo's review. */
+            
 class BookingFacade
 {
     public function __construct(
