@@ -7,7 +7,12 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
-
+/**
+ * Author: Wong Tong Wei
+ * Student ID: 25WMR09875
+ * Module: User Management Module
+ * Project: Facilities Booking System
+ */
 class LoginController extends Controller
 {
     public function show()

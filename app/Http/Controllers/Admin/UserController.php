@@ -7,6 +7,12 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+/**
+ * Author: Wong Tong Wei
+ * Student ID: 25WMR09875
+ * Module: User Management Module
+ * Project: Facilities Booking System
+ */
 
 class UserController extends Controller
 {
