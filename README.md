@@ -3,7 +3,18 @@
 Laravel 12 application for facility browsing, maintenance, booking and administration. The Git repository contains the Laravel app at its root.
 
 ## Requirements
+## Group Members and Assigned Modules
 
+Course: BMIT3173 Integrative Programming
+Tutorial Group: RSD3G5
+Group: 3
+
+| Name | Student ID | Assigned Module |
+|---|---|---|
+| WONG TONG WEI | 25WMR09875 | User Management Module |
+| TOW JIA WEI | 25WMR09870 | Facility Management Module |
+| SOO BING CHENG | 25WMR09861 | Booking Management Module |
+| AU ZHEN LUN | 25WMR09808 | Approval & Notification Management Module |
 - Windows with XAMPP Apache and MariaDB (tested with MariaDB 10.4; MySQL 8 is also supported by Laravel's MySQL driver).
 - PHP 8.2 or newer, Composer 2, and a database created for this installation.
 - PHP extensions: `ctype`, `curl`, `dom`/`xml`, `fileinfo`, `mbstring`, `openssl`, `pdo_mysql`, and `tokenizer`. Composer also needs ZIP support or an unzip tool.
