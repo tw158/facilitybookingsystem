@@ -82,6 +82,28 @@ class SharedCapacityBookingTest extends TestCase
             extra:['unit_number'=>2]), 'unit_number');
     }
 
+    public function test_student_cannot_exceed_the_active_future_booking_quota(): void
+    {
+        config(['booking.max_active_per_student' => 3]);
+        $facility = $this->facility(10);
+        $student = User::factory()->create();
+        $from = $this->start();
+
+        $first = $this->submit($facility, $student, $from);
+        $this->submit($facility, $student, $from->addDay());
+        $this->submit($facility, $student, $from->addDays(2));
+
+        $this->assertRejected(
+            fn () => $this->submit($facility, $student, $from->addDays(3)),
+            'booking',
+        );
+
+        app(BookingService::class)->cancel($first, $student);
+        $replacement = $this->submit($facility, $student, $from->addDays(3));
+
+        $this->assertSame('pending', $replacement->status);
+    }
+
     public function test_each_segment_is_checked_and_adjacent_slots_do_not_conflict(): void
     {
         $facility = $this->facility(1);

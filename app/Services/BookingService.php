@@ -24,6 +24,18 @@ final class BookingService {
                     'booking' => 'Your account is not eligible to book facilities.',
                 ]);
             }
+            // The locked requester row serializes that student's submissions, so the
+            // quota cannot be bypassed by sending concurrent booking requests.
+            $quota = max(1, (int) config('booking.max_active_per_student', 3));
+            $activeBookings = Booking::where('user_id', $requester->id)
+                ->whereIn('status', ['pending', 'approved'])
+                ->where('starts_at', '>=', now())
+                ->count();
+            if ($activeBookings >= $quota) {
+                throw ValidationException::withMessages([
+                    'booking' => "You may have at most {$quota} active future bookings at a time.",
+                ]);
+            }
             $availability = app(FacilityAvailabilityService::class);
             $unit = isset($data['unit_number']) ? (int) $data['unit_number'] : null;
             if ($facility->isSharedCapacity()) {
@@ -77,6 +89,7 @@ final class BookingService {
             if (!in_array($locked->status,['pending','approved'],true) || $locked->starts_at->isPast())
                 throw ValidationException::withMessages(['booking'=>'This booking can no longer be cancelled.']);
             $locked->update(['status'=>'cancelled']);
+            app(BookingWaitlistService::class)->promoteNextForReleasedSlot($locked);
             return $locked;
         },3);
     }

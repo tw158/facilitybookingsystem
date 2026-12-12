@@ -101,8 +101,11 @@
                 <div class="row row-cols-2 row-cols-sm-3 row-cols-xl-4 g-2">
                     @foreach($slots as $slot)
                         @php($label = $slot['start']->format('g:i A').' – '.$slot['end']->format('g:i A'))
+                        @php($waitlistUnit = $requiresUnit ? $unit : 1)
+                        @php($waitlistState = $slot['unit_states'][$waitlistUnit] ?? null)
+                        @php($selectedSlotState = $facility->isSharedCapacity() ? $slot['status'] : ($waitlistState ?? $slot['status']))
                         <div class="col">
-                            @if(auth()->user()->can('view-own-bookings') && $slot['status'] === 'Available')
+                            @if(auth()->user()->can('view-own-bookings') && $selectedSlotState === 'Available')
                                 <a class="btn btn-outline-primary d-block text-start h-100" data-booking-slot
                                     data-start="{{ $slot['start']->format('Y-m-d\TH:i') }}"
                                     data-end="{{ $slot['end']->format('Y-m-d\TH:i') }}"
@@ -118,7 +121,13 @@
                             @else
                                 <div class="bg-light rounded border p-2 h-100 text-body-secondary">
                                     <span class="d-block fw-semibold">{{ $label }}</span>
-                                    <small>{{ $slot['status'] }}@if($facility->isSharedCapacity()) · {{ $slot['remaining_capacity'] }} {{ \Illuminate\Support\Str::plural('space', $slot['remaining_capacity']) }} left @endif</small>
+                                    <small>{{ $selectedSlotState }}@if($facility->isSharedCapacity()) · {{ $slot['remaining_capacity'] }} {{ \Illuminate\Support\Str::plural('space', $slot['remaining_capacity']) }} left @endif</small>
+                            @if(!$facility->isSharedCapacity() && in_array($waitlistState, ['Pending Approval', 'Booked'], true))
+                                <form method="POST" action="{{ route('waitlists.store') }}" class="mt-2">@csrf
+                                    <input type="hidden" name="malaysia_time" value="1"><input type="hidden" name="facility_id" value="{{ $facility->id }}"><input type="hidden" name="unit_number" value="{{ $waitlistUnit }}"><input type="hidden" name="starts_at" value="{{ $slot['start']->format('Y-m-d\\TH:i') }}"><input type="hidden" name="ends_at" value="{{ $slot['end']->format('Y-m-d\\TH:i') }}">
+                                    <button class="btn btn-sm btn-outline-primary w-100">Join waitlist</button>
+                                </form>
+                            @endif
                                 </div>
                             @endif
                         </div>

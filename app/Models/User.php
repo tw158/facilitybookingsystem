@@ -1,7 +1,7 @@
 <?php
 
 namespace App\Models;
-
+// User profile module owner: WONG TONG WEI (25WMR09875).
 use App\Notifications\PlainTextPasswordReset;
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Database\Factories\UserFactory;
@@ -57,6 +57,7 @@ class User extends Authenticatable
         return $this->hasMany(Booking::class);
     }
     public function bookingNotifications(): HasMany { return $this->hasMany(BookingNotification::class); }
+    public function bookingWaitlists(): HasMany { return $this->hasMany(BookingWaitlist::class); }
 
     public function sendPasswordResetNotification($token): void
     {

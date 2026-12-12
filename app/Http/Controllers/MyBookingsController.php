@@ -68,6 +68,8 @@ class MyBookingsController extends Controller
             'statuses' => $statuses,
             'status' => $status,
             'notifications' => $request->user()->bookingNotifications()->latest()->take(5)->get(),
+            'waitlists' => $request->user()->bookingWaitlists()->with('facility')->where('status', 'waiting')
+                ->where('starts_at', '>=', now())->orderBy('starts_at')->get(),
             'slot' => $slot,
         ]);
     }
