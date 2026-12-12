@@ -19,6 +19,11 @@ final class BookingWaitlistService
             if (!$requester || $requester->status !== 'active' || $requester->role !== 'student') {
                 throw ValidationException::withMessages(['waitlist' => 'Your account is not eligible to join a waitlist.']);
             }
+            if ($requester->booking_cooldown_until?->isFuture()) {
+                throw ValidationException::withMessages([
+                    'waitlist' => 'You cannot join a waitlist while your booking cooldown is active.',
+                ]);
+            }
             if (!$facility || $facility->isSharedCapacity()) {
                 throw ValidationException::withMessages(['facility_id' => 'Waitlists are available only for individual rooms and courts.']);
             }
@@ -100,6 +105,7 @@ final class BookingWaitlistService
                 $entry->update(['status' => 'cancelled']);
                 continue;
             }
+            if ($student->booking_cooldown_until?->isFuture()) continue;
             $quota = max(1, (int) config('booking.max_active_per_student', 3));
             $activeBookings = Booking::where('user_id', $student->id)
                 ->whereIn('status', ['pending', 'approved'])->where('starts_at', '>=', now())->count();

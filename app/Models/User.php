@@ -48,6 +48,7 @@ class User extends Authenticatable
     {
         return [
             'email_verified_at' => 'datetime',
+            'booking_cooldown_until' => 'datetime',
             'password' => 'hashed',
         ];
     }
