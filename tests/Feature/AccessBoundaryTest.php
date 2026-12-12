@@ -45,6 +45,8 @@ class AccessBoundaryTest extends TestCase
         $this->actingAs(User::factory()->create(['role' => 'admin']))
             ->get('/admin/facilities/'.$inactive->id.'/availability')->assertOk();
         $this->get('/admin/facilities/'.$inactive->id.'/photo')->assertOk();
+        $this->get('/admin/facilities?status=inactive')->assertOk()
+            ->assertSee(route('admin.facilities.photo', $inactive), false);
     }
 
     public function test_guests_members_and_inactive_accounts_cannot_enter_admin_routes(): void

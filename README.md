@@ -40,6 +40,20 @@ If `.env` already exists, review its `APP_URL`, `DB_HOST`, `DB_PORT`, `DB_DATABA
 
 The script scopes `SESSION_COOKIE` and `SESSION_PATH` to the new app URL. If setting up manually, use a unique cookie name for each Laravel project on `localhost`, and set `SESSION_PATH` to the path portion of `APP_URL` (for example `/my-facility-app/public`). Keep CSRF middleware enabled.
 
+## XAMPP web-access boundary
+
+XAMPP commonly serves all of `htdocs`. If this repository is placed there, files such as `.env`, `storage`, `.git`, and source code would otherwise be reachable outside Laravel's routes. The repository-root `.htaccess` denies HTTP access to the project; `public/.htaccess` explicitly allows the Laravel public directory and disables directory listings. These project-level rules preserve `http://localhost/<project-folder>/public/` and do not change other projects. They require Apache 2.4 with `AllowOverride All` for this project and its public directory, as in the standard XAMPP configuration. Do not remove either file.
+
+After starting Apache, check status codes without downloading private file contents:
+
+```powershell
+curl.exe -s -o NUL -w '%{http_code}' -I http://localhost/<project-folder>/README.md
+curl.exe -s -o NUL -w '%{http_code}' -I http://localhost/<project-folder>/.env
+curl.exe -s -o NUL -w '%{http_code}' http://localhost/<project-folder>/public/css/facilities-sneat.css
+```
+
+The first two requests must return 403 or 404; public CSS must return 200. `start-local.ps1` also checks that the README is blocked before opening the application. If the private requests return 200, stop and check Apache's effective `DocumentRoot` and `AllowOverride` settings. Where `.htaccess` overrides are disabled, an administrator must configure project-specific Apache `<Directory>` rules that deny the repository root and allow only its `public` directory; back up the affected Apache configuration and run `httpd.exe -t` before restarting. Never weaken access for all of `htdocs`. A dedicated virtual host with its document root at `public` is another secure layout, but it normally changes the local URL and requires each team member to configure their own path.
+
 ## Existing checkout after the repository move
 
 If you previously ran the app from the `facilitybookingsystem` subfolder, copy that folder's existing `.env` to the repository root **before** running setup here. Keep its `APP_KEY` and database settings. Update `APP_URL` and `SESSION_PATH` to the new root-level `/public` URL, and choose a unique `SESSION_COOKIE` for that URL. Then run `php artisan config:clear` and the root-level `setup-local.ps1`; migrations are additive. Install Composer dependencies at the new root. Do not generate a new key for an existing installation.

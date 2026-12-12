@@ -1,119 +1,55 @@
 FACILITIES BOOKING SYSTEM - TEAM SETUP GUIDE
-==============================================
+=============================================
 
-This guide explains how to run the project on another team member's computer.
+This guide is for a new local clone. Keep existing installations and database records intact.
+For full details and troubleshooting, see README.md.
 
-PREREQUISITES
--------------
-Install the following before starting:
-1. XAMPP (Apache and MySQL)
-2. PHP 8.2 or newer
-3. Composer
-4. Node.js and npm (only required if the website styling is missing)
+1. Install XAMPP (Apache and MariaDB), PHP 8.2 or newer, and Composer 2.
+   Clone the integrated-system branch so artisan is directly in your project folder.
+   A typical location is C:\xampp\htdocs\facilitybookingsystem.
 
-STEP 1: EXTRACT THE PROJECT
----------------------------
-Extract the shared project ZIP into:
+2. Keep both Apache access files from the repository: .htaccess at the project root
+   and public\.htaccess. On XAMPP, Apache must allow .htaccess overrides for this
+   project. These files block direct HTTP access to .env, source, storage, logs and
+   repository metadata while allowing the Laravel public directory. They preserve
+   http://localhost/facilitybookingsystem/public/ and do not change other projects.
 
-    C:\xampp\htdocs\facilitybookingsystem
+3. Start Apache and the intended MariaDB instance in the XAMPP Control Panel.
+   Confirm the MariaDB port before setup. This checkout uses 3307 locally; other
+   members may use a different free port. Use the same port in your own .env.
 
-Check that these items are directly inside this folder:
+4. Create a new, empty facility_booking_system database only for a first install.
+   Do not recreate or wipe an existing project database.
 
-    artisan
-    app
-    database
-    routes
-    composer.json
+5. From the project root, run the non-destructive setup script for a new install:
 
-Do not leave an extra nested project folder between htdocs and artisan.
+       .\setup-local.ps1 -XamppPath 'C:\xampp' -DbPort 3307 -DbName 'facility_booking_system' -SeedAdmin
 
-STEP 2: START XAMPP
--------------------
-Open the XAMPP Control Panel and start:
+   Change -DbPort to your own MariaDB port. The script creates .env and APP_KEY
+   only if .env is missing, installs dependencies, and runs additive migrations.
+   It prompts privately for the new administrator credentials when -SeedAdmin
+   is used. Keep API and mail credentials in the ignored local .env only.
+   If .env already exists, the script preserves it; review its DB settings yourself.
+   Never run migrate:fresh, db:wipe or key:generate on an existing installation.
 
-    Apache
-    MySQL
+6. Verify the Apache boundary before using the application. From PowerShell:
 
-STEP 3: CREATE THE DATABASE
----------------------------
-1. Open http://localhost/phpmyadmin in a browser.
-2. Select New.
-3. Create a database named:
+       curl.exe -s -o NUL -w '%{http_code}' -I http://localhost/facilitybookingsystem/README.md
+       curl.exe -s -o NUL -w '%{http_code}' -I http://localhost/facilitybookingsystem/.env
+       curl.exe -s -o NUL -w '%{http_code}' http://localhost/facilitybookingsystem/public/css/facilities-sneat.css
 
-    facility_booking_system
+   The first two results must be 403 or 404; CSS must be 200. Do not download
+   private file contents. Substitute your own project folder name if needed.
+   If non-public files are reachable, stop and check Apache AllowOverride.
+   If .htaccess overrides are unavailable, ask your Apache administrator to
+   back up the config and deny the project root while allowing only public.
 
-STEP 4: INSTALL PROJECT DEPENDENCIES
-------------------------------------
-Open PowerShell in the project folder and run:
+7. Start the application check:
 
-    cd C:\xampp\htdocs\facilitybookingsystem
-    composer install
-    Copy-Item .env.example .env
-    php artisan key:generate
+       .\start-local.ps1 -XamppPath 'C:\xampp' -NoBrowser
 
-STEP 5: CONFIGURE THE DATABASE
-------------------------------
-Open the .env file inside the project folder. Set these values:
-
-    APP_URL=http://localhost/facilitybookingsystem/public
-
-    DB_CONNECTION=mysql
-    DB_HOST=127.0.0.1
-    DB_PORT=3306
-    DB_DATABASE=facility_booking_system
-    DB_USERNAME=root
-    DB_PASSWORD=
-
-For a standard XAMPP installation, DB_PASSWORD is blank.
-Do not type DB_PASSWORD into PowerShell. It belongs only in the .env file.
-
-STEP 6: CREATE TABLES AND SAMPLE DATA
--------------------------------------
-In PowerShell, run:
-
-    php artisan migrate:fresh --seed
-
-This creates all database tables, sample facilities, and the administrator account.
-
-STEP 7: OPEN THE SYSTEM
------------------------
-Open this address in a browser:
-
-    http://localhost/facilitybookingsystem/public
-
-Administrator account:
-
-    Email: admin@tarumt.edu.my
-    Password: Password123!
-
-The administrator can add facilities, approve or reject bookings, and manage users.
-Students can register their own accounts and submit booking requests.
-
-OPTIONAL: FIX MISSING STYLING
------------------------------
-If the page has missing CSS or JavaScript, run:
-
-    npm install
-    npm run build
-
-COMMON ERRORS
--------------
-1. "composer is not recognized"
-   Install Composer, then close and reopen PowerShell.
-
-2. Database connection error
-   Check that MySQL is running in XAMPP and review the DB_ settings in .env.
-
-3. "Unknown database"
-   Create facility_booking_system in phpMyAdmin first.
-
-4. "DB_PASSWORD=php is not recognized"
-   Run this command instead:
-
-       php artisan migrate:fresh --seed
-
-5. Page not found
-   Confirm the project is in C:\xampp\htdocs\facilitybookingsystem and open:
-
-       http://localhost/facilitybookingsystem/public
-
+   This checks dependencies, storage access, database migration status, the
+   Apache boundary and the login page without changing existing records.
+   Then open http://localhost/facilitybookingsystem/public/ in a browser.
+   Use the administrator credentials created locally during setup. Students
+   can register through the app. Never share a fixed administrator password.
