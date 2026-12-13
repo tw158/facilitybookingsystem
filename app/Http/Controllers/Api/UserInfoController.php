@@ -6,7 +6,12 @@ use App\Models\User;
 use App\Support\InterfaceResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
-
+/**
+ * Author: Wong Tong Wei
+ * Student ID: 25WMR09875
+ * Module: User Management Module
+ * Project: Facilities Booking System
+ */
 class UserInfoController extends Controller
 {
     public function show(Request $request, string $userId)

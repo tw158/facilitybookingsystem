@@ -1,8 +1,13 @@
 <?php
 
 namespace App\Support;
+/**
+ * Author: Wong Tong Wei
+ * Student ID: 25WMR09875
+ * Module: User Management Module
+ * Project: Facilities Booking System
+ */
 
-/** Signs the session-bound requester identity for Booking Management API calls. */
 final class UserBookingProof
 {
     public static function sign(int $userId, string $requestId, int $issuedAt, string $credential): string
